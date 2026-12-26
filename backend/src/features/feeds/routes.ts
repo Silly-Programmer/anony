@@ -1,52 +1,88 @@
-// Read side: combines posts, comments and likes. Contains no SQL of its own.
-import type { FastifyInstance } from "fastify";
+// Read side: combines posts, comments, likes and images. Contains no SQL of its own.
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { AppError } from "../../core/errors.ts";
 import { idParam, notFound, parse } from "../../core/input.ts";
 import type { Identity } from "../anonymous_identity/index.ts";
 import * as comments from "../comments/index.ts";
 import * as posts from "../posts/index.ts";
 import { likedIds } from "../reactions/index.ts";
+import type { Uploads } from "../uploads/index.ts";
 import { decodeCursor, encodeCursor } from "./service.ts";
 
-const query = z.object({ sort: z.enum(["latest", "popular"]).default("latest"), cursor: z.string().max(200).optional() });
+const query = z.object({
+  sort: z.enum(["latest", "popular"]).default("latest"),
+  rating: z.enum(["general", "nsfw"]).default("general"),
+  cursor: z.string().max(200).optional(),
+});
 
 export function feedRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; posts: posts.PostsSettings; comments: comments.CommentsSettings },
+  deps: {
+    pool: Pool; identity: Identity; posts: posts.PostsSettings; comments: comments.CommentsSettings;
+    generalEnabled: boolean; nsfwEnabled: boolean; uploads?: Uploads;
+  },
 ): void {
-  const { pool, identity } = deps;
+  const { pool, identity, uploads } = deps;
   const size = deps.posts.page_size;
+  const imagesFor = async (ids: string[]) => (uploads ? uploads.forPosts(ids) : undefined);
+
+  function checkGate(request: FastifyRequest, rating: posts.Rating): void {
+    if (rating === "general" ? !deps.generalEnabled : !deps.nsfwEnabled) throw notFound();
+    if (rating === "nsfw" && !posts.optedIn(request)) {
+      throw new AppError(403, "age_gate", "Confirm that you are 18 or older to see sensitive posts.");
+    }
+  }
+
+  app.get("/api/v1/feeds/config", async () => ({
+    nsfw_enabled: deps.nsfwEnabled,
+    max_text_length: deps.posts.max_text_length,
+    images: uploads ? { max_count: uploads.maxImages, max_bytes: uploads.maxBytes } : null,
+  }));
 
   app.get("/api/v1/posts", async (request, reply) => {
-    const { sort, cursor } = parse(query, request.query);
+    const { sort, cursor, rating } = parse(query, request.query);
+    checkGate(request, rating);
     const visitor = await identity.identify(request, reply);
     const rows =
       sort === "popular"
-        ? await posts.popular(pool, "general", size, deps.posts.popular_window_hours)
+        ? await posts.popular(pool, rating, size, deps.posts.popular_window_hours)
         : // One extra row tells us whether there is a next page.
-          await posts.latest(pool, "general", size + 1, cursor ? decodeCursor(cursor) : undefined);
+          await posts.latest(pool, rating, size + 1, cursor ? decodeCursor(cursor) : undefined);
     const page = rows.slice(0, size);
+    // Your own posts that are still being checked, at the top of the first page.
+    const own = visitor && sort === "latest" && !cursor ? await posts.waiting(pool, rating, visitor.id) : [];
+    const shown = [...own, ...page];
     const liked = await likedIds(pool, "post", visitor?.id, page.map((row) => row.id));
+    const images = await imagesFor(page.map((row) => row.id));
     return {
-      posts: page.map((row) => posts.postView(row, visitor, liked)),
+      posts: shown.map((row) => posts.postView(row, visitor, liked, images)),
       next_cursor: rows.length > size ? encodeCursor(page.at(-1)!) : null,
-      max_text_length: deps.posts.max_text_length,
     };
   });
 
   app.get("/api/v1/posts/:id", async (request, reply) => {
     const id = idParam(request.params);
     const visitor = await identity.identify(request, reply);
-    const post = await posts.find(pool, "general", id);
+    const ratings = posts.allowedRatings(request, deps.nsfwEnabled);
+    // Authors can always open their own post, including one the image check moved to 18+.
+    const own = async () => {
+      if (!visitor) return null;
+      const any: posts.Rating[] = deps.nsfwEnabled ? ["general", "nsfw"] : ["general"];
+      const published = await posts.find(pool, any, id);
+      return published?.author_id === visitor.id ? published : posts.findWaiting(pool, any, visitor.id, id);
+    };
+    const post = (await posts.find(pool, ratings, id)) ?? (await own());
     if (!post) throw notFound();
-    const thread = deps.comments.enabled ? await comments.thread(pool, id) : [];
+    const published = post.status === "published";
+    const thread = published && deps.comments.enabled ? await comments.thread(pool, id) : [];
     const liked = await likedIds(pool, "post", visitor?.id, [id]);
     const likedComments = await likedIds(pool, "comment", visitor?.id, thread.map((row) => row.id));
     return {
-      post: posts.postView(post, visitor, liked),
-      comments: thread.map((row) => comments.commentView(row, visitor, likedComments)),
-      replies_enabled: deps.comments.enabled,
+      post: posts.postView(post, visitor, liked, published ? await imagesFor([id]) : undefined),
+      comments: thread.map((row) => comments.commentView(row, visitor, likedComments, post.author_id)),
+      replies_enabled: published && deps.comments.enabled,
       max_text_length: deps.comments.max_text_length,
       max_depth: deps.comments.max_depth,
     };

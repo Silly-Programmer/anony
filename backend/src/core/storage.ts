@@ -4,6 +4,7 @@ import { createHash, createHmac } from "node:crypto";
 export interface ObjectStorage {
   /** A short-lived URL for one request on one key. Extra headers must be sent exactly as given. */
   signedUrl(method: "GET" | "PUT" | "DELETE", key: string, expiresSeconds: number, headers?: Record<string, string>): string;
+  put(key: string, body: Buffer, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
 }
 
@@ -47,6 +48,13 @@ export function createS3Storage(options: S3Options): ObjectStorage {
       let signingKey = hmac(`AWS4${options.secretAccessKey}`, date.slice(0, 8));
       for (const part of [options.region, "s3", "aws4_request"]) signingKey = hmac(signingKey, part);
       return `${url.origin}${url.pathname}?${query}&X-Amz-Signature=${hmac(signingKey, toSign).toString("hex")}`;
+    },
+    async put(key, body, contentType) {
+      const headers = { "content-type": contentType };
+      const response = await fetch(storage.signedUrl("PUT", key, 60, headers), {
+        method: "PUT", headers, body: new Uint8Array(body), signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) throw new Error(`storage upload failed: ${response.status}`);
     },
     async delete(key) {
       const response = await fetch(storage.signedUrl("DELETE", key, 60), { method: "DELETE" });

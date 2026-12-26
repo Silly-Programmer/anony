@@ -1,18 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState, type MouseEvent } from "react";
 import { LikeButton } from "@/features/reactions/LikeButton";
 import { ReportButton } from "@/features/reports/ReportButton";
 import { Icon } from "@/shared/ui/Icon";
 import { ConfirmDelete } from "@/shared/ui/ConfirmDelete";
 import { apiSend, errorText } from "@/shared/api-client";
+import { RichText } from "@/shared/richtext/RichText";
 import { timeAgo } from "@/shared/ui/time";
+import { Gallery } from "./Gallery";
 import type { Post } from "./types";
 
-export function PostItem({ post, onDeleted, full, rank }: { post: Post; onDeleted: () => void; full?: boolean; rank?: number }) {
+const NOTICES = {
+  pending: "Checking your images. Only you can see this post until that is done.",
+  held: "A person needs to check an image here. Only you can see this post until then.",
+  removed: "Not published: an image did not pass the check.",
+};
+
+export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; onDeleted: () => void; full?: boolean; rank?: number; moved?: boolean }) {
   const [problem, setProblem] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const router = useRouter();
+  const published = post.status === "published";
+  const href = `/post?id=${post.id}`;
 
   async function remove() {
     try {
@@ -23,29 +35,39 @@ export function PostItem({ post, onDeleted, full, rank }: { post: Post; onDelete
     }
   }
 
+  // The whole card opens the post, except its own buttons and links, or when selecting text.
+  function open(event: MouseEvent) {
+    const target = event.target as HTMLElement;
+    if (full || target.closest("a,button,select,dialog,[role=button]") || window.getSelection()?.toString()) return;
+    router.push(href);
+  }
+
   return (
-    <article className="card flex gap-4 pt-5 pb-2">
+    <article className="card flex gap-3 pt-4 pb-2 sm:gap-4 sm:pt-5">
       {rank && <span className={`font-mono text-sm ${rank === 1 ? "text-accent" : "text-muted"}`}>{String(rank).padStart(2, "0")}</span>}
       <div className="min-w-0 flex-1">
-      <p className="flex justify-between gap-3 font-mono text-xs text-muted">
-        <span><time className="text-tag" dateTime={post.created_at}>{timeAgo(post.created_at)}</time>{post.mine && <span className="ml-2 text-accent">yours</span>}</span>
-        <span>{post.reply_count} {post.reply_count === 1 ? "reply" : "replies"}</span>
-      </p>
-      {full ? (
-        <p className="mt-2 whitespace-pre-wrap break-words font-head text-xl font-bold">{post.body}</p>
-      ) : (
-        <Link href={`/post?id=${post.id}`} className="mt-1 block break-words">
-          <span className="line-clamp-2 font-head font-bold">{post.body.split("\n")[0]}</span>
-          {post.body.includes("\n") && <span className="mt-1 line-clamp-4 whitespace-pre-wrap text-sm text-muted">{post.body.slice(post.body.indexOf("\n") + 1).trim()}</span>}
-        </Link>
-      )}
-      <div className="-ml-2 mt-2 flex flex-wrap items-center gap-4">
-        <LikeButton target="posts" id={post.id} liked={post.liked} count={post.like_count} />
-        {!full && <Link href={`/post?id=${post.id}`} className="action" aria-label={`Replies: ${post.reply_count}`}><Icon name="reply" />{post.reply_count}</Link>}
-        {post.mine ? <button onClick={() => setConfirming(true)} className="action ml-auto" aria-label="Delete post"><Icon name="trash" /></button> : <ReportButton type="post" id={post.id} />}
-      </div>
-      {confirming && <ConfirmDelete what="post" onConfirm={remove} onClose={() => setConfirming(false)} />}
-      {problem && <p role="alert" className="mt-2 text-sm text-danger">{problem}</p>}
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-head font-bold">{post.name}</span>
+          <Link href={href} className="font-mono text-xs text-muted hover:underline"><time dateTime={post.created_at}>{timeAgo(post.created_at)}</time></Link>
+          {post.mine && <span className="font-mono text-xs text-accent">yours</span>}
+          {post.nsfw && <span className="rounded-full border border-danger px-2 font-mono text-xs text-danger">18+</span>}
+        </p>
+        {!published && <p role="status" className="panel mt-2 text-sm text-muted">{NOTICES[post.status as keyof typeof NOTICES]}</p>}
+        {moved && <p role="status" className="panel mt-2 text-sm text-muted">The image check moved this post to the <Link href="/nsfw" className="text-accent underline">18+ section</Link>.</p>}
+        <div onClick={open} className={full ? "" : "cursor-pointer"}>
+          {post.body && <RichText text={post.body} className={`mt-2 ${full ? "text-lg" : "max-h-48 overflow-hidden"}`} />}
+          {!full && (post.body.length > 500 || post.body.split("\n").length > 8) && <Link href={href} className="text-sm text-accent">Read more</Link>}
+          <Gallery images={post.images} sensitive={post.nsfw} />
+        </div>
+        <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1 sm:gap-4">
+          {published && <LikeButton target="posts" id={post.id} liked={post.liked} count={post.like_count} />}
+          {published && !full && <Link href={href} className="action" aria-label={`Replies: ${post.reply_count}`}><Icon name="reply" />{post.reply_count}</Link>}
+          {post.mine
+            ? <button onClick={() => setConfirming(true)} className="action ml-auto" aria-label="Delete post"><Icon name="trash" /></button>
+            : <ReportButton type="post" id={post.id} />}
+        </div>
+        {confirming && <ConfirmDelete what="post" onConfirm={remove} onClose={() => setConfirming(false)} />}
+        {problem && <p role="alert" className="mt-2 text-sm text-danger">{problem}</p>}
       </div>
     </article>
   );

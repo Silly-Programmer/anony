@@ -1,69 +1,61 @@
 # Anonymous
 
-A social network without accounts. Phases 1 to 3: text posts, replies, likes, reports and admin removal. No images yet.
+A social network without accounts: formatted text posts with images, replies, likes, random names, an 18+ section, automatic image checks and a review page.
 
 ## Run it
 
-Needs Docker, and Node 22.18 or newer. Run from the repository root.
+Needs Node 22.18 or newer, a Neon database and a private S3-compatible bucket (such as Tigris). No Docker, no Rust.
 
 ```bash
-docker compose up --build          # database and API on :8080
-cd frontend && npm ci && npm run dev   # in a second terminal, site on :3000
+npm run setup     # installs packages, creates .env and fills the secrets
+# now put DATABASE_URL and the S3_ values in .env
+npm run check     # loads the image model and confirms it works
+npm run dev       # API, worker and website together
 ```
 
-Without Docker for the API (your own PostgreSQL):
+Open http://localhost:3000 (not `127.0.0.1`, which the API refuses for writes). Database migrations run by themselves in development.
 
-```bash
-export DATABASE_URL=postgres://anon:devonly@127.0.0.1:5432/anon_dev
-cd backend && npm ci && npm run dev
-```
+- `S3_BUCKET_URL` is the bucket's full address, such as `https://your-bucket.t3.storage.dev`. No CORS rules are needed.
+- Review held images and reports at http://localhost:3000/admin with `ADMIN_TOKEN` from `.env`.
+- To run without images, set `APP__UPLOADS__ENABLED=false` and start only `backend` and `frontend` with `npm run dev`.
+
+## Formatting
+
+`**bold**` `*italic*` `__underline__` `~~strike~~` `||spoiler||` `==highlight==` `^superscript^` `` `code` ``, `# heading`, `> quote`, `- list`, `1. list`, ``` code blocks, `---`, `[text](https://…)`. The toolbar types these for you; Ctrl+B, I and U work too.
+
+## Images
+
+Images sort themselves. The model (NSFWJS, inside the npm package) scores two things: `explicit` (nudity or sex) and `adult` (explicit plus suggestive).
+
+| Score | Result |
+|---|---|
+| `explicit` above 0.6 | not published anywhere |
+| otherwise `adult` above 0.5 | post goes to the 18+ section |
+| otherwise | stays where it was posted |
+
+Change `block_above` and `adult_above` in `config/default.toml`. To check them, run `npm run calibrate --prefix moderation-engine -- ../testset` on your own lawful test images. Only images that fail to process are held for you. Set `nsfw_images_need_review = true` to approve every 18+ image yourself.
+
+Uploads and the 18+ section are refused in production until known-abuse hash matching exists (SECURITY.md).
 
 ## Test it
 
 ```bash
-cd backend && npm ci && npm run typecheck && npm test   # database test is skipped
-TEST_DATABASE_URL=postgres://anon:devonly@127.0.0.1:5432/anon_dev npm test
-cd ../frontend && npm ci && npm test && npm run typecheck && npm run build
+npm test                                   # database tests are skipped
+cd backend && TEST_DATABASE_URL=... npm test
+cd frontend && npm run typecheck && npm run build
 ```
 
-## Try the identity system
-
-With the API and site running, open http://localhost:3000 (not `127.0.0.1`, which the API refuses for writes). Or use curl:
-
-```bash
-H='-H origin:http://localhost:3000 -H x-anon-request:1'
-curl -c jar -X POST $H localhost:8080/api/v1/identity    # create
-curl -b jar localhost:8080/api/v1/identity               # recognised
-curl -b jar -X DELETE $H localhost:8080/api/v1/identity  # forget
-```
-
-Without `IDENTITY_SECRET` and `IP_HASH_SECRET`, development uses temporary ones, so identities reset on every restart. To keep them, put both in `backend/.env`.
-
-## Change the look
-
-Edit `frontend/src/theme/theme.ts`: name, light and dark colours, font, corner radius, widths, text sizes and default mode. Menu entries are in `features/navigation/Sidebar.tsx`.
-
-## Handle reports
-
-Set `ADMIN_TOKEN` (32+ characters; `compose.yaml` has a local one), then:
-
-```bash
-curl -H 'authorization: Bearer local-development-only-admin-token' localhost:8080/api/v1/admin/reports
-curl -H 'authorization: Bearer local-development-only-admin-token' \
-  -H origin:http://localhost:3000 -H x-anon-request:1 -H content-type:application/json \
-  -d '{"target_type":"post","target_id":"<id>","action":"remove"}' localhost:8080/api/v1/admin/decisions
-```
-
-`action` is `remove` or `dismiss`.
+Use a separate, empty database (a Neon branch works) for `TEST_DATABASE_URL`: **the tests erase it**.
 
 ## Where things are
 
 | To change | Look in |
 |---|---|
-| Ordinary settings | `config/*.toml`, or `APP__SECTION__KEY` variables |
-| A feature | `backend/src/features/<name>/` |
-| Shared infrastructure | `backend/src/core/` |
-| Database schema | `backend/migrations/` (never edit an applied migration) |
-| The website | `frontend/src/features/<name>/` |
-
-Design: ARCHITECTURE.md, DATABASE.md, SECURITY.md, API.md, DEPLOYMENT.md.
+| Ordinary settings | `config/*.toml`, or `APP__SECTION__KEY` in `.env` |
+| A backend feature | `backend/src/features/<name>/` |
+| Image rules | `backend/src/features/moderation/policy.ts` |
+| Random names | `backend/src/features/posts/names.ts` |
+| The model and image processing | `moderation-engine/src/` |
+| Website features | `frontend/src/features/<name>/` |
+| Text formatting | `frontend/src/shared/richtext/` |
+| Colours and fonts | `frontend/src/theme/theme.ts` |

@@ -1,0 +1,11 @@
+{
+  "name": "anonymous",
+  "private": true,
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "setup": "npm install --prefix backend && npm install --prefix frontend && npm install --prefix moderation-engine && node scripts/setup.mjs",
+    "check": "npm run check --prefix moderation-engine",
+    "dev": "node scripts/dev.mjs",
+    "test": "npm test --prefix backend && npm test --prefix frontend && npm test --prefix moderation-engine"
+  }
+}

@@ -1,0 +1,5 @@
+// The only public interface of this feature.
+export { uploadsSchema, validateUploads, type UploadsSettings } from "./config.ts";
+export { find, held, setResult, statusesFor, type MediaRow, type MediaStatus } from "./repository.ts";
+export { uploadRoutes } from "./routes.ts";
+export { createUploads, type ImageView, type Uploads } from "./service.ts";

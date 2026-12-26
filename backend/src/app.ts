@@ -12,10 +12,10 @@ import { feedRoutes } from "./features/feeds/routes.ts";
 import { postRoutes, postsSchema } from "./features/posts/index.ts";
 import { reactionRoutes, reactionsSchema } from "./features/reactions/index.ts";
 import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
-import { createS3Storage } from "./core/storage.ts";
-import { uploadRoutes } from "./features/uploads/routes.ts";
+import { createS3Storage, type ObjectStorage } from "./core/storage.ts";
+import { createModeration, moderationRoutes, moderationSchema } from "./features/moderation/index.ts";
 import { healthRoutes } from "./features/health/index.ts";
-import { uploadsSchema, validateUploads } from "./features/uploads/config.ts";
+import { createUploads, uploadRoutes, uploadsSchema, validateUploads } from "./features/uploads/index.ts";
 
 const settingsSchema = z.strictObject({
   server: serverSchema,
@@ -29,6 +29,7 @@ const settingsSchema = z.strictObject({
   reactions: reactionsSchema,
   reports: reportsSchema,
   uploads: uploadsSchema,
+  moderation: moderationSchema,
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -48,6 +49,25 @@ export interface AppSecrets {
   security: SecurityOptions;
   identity: IdentitySecrets;
   adminToken?: string;
+  /** Needed only when uploads are enabled. */
+  uploads?: { storage: ObjectStorage; workerToken: string };
+}
+
+/** Reads the storage and worker secrets, failing at startup with the missing name. */
+export function loadUploadSecrets(settings: Settings, vars: NodeJS.ProcessEnv): AppSecrets["uploads"] {
+  if (!settings.uploads.enabled) return undefined;
+  const need = (name: string) => {
+    const value = vars[name]?.trim();
+    if (!value) throw new Error(`${name} must be set when uploads are enabled (see .env.example)`);
+    return value;
+  };
+  const workerToken = need("WORKER_TOKEN");
+  if (workerToken.length < 32) throw new Error("WORKER_TOKEN must be at least 32 characters (run: npm run setup)");
+  const storage = createS3Storage({
+    bucketUrl: need("S3_BUCKET_URL"), region: need("S3_REGION"),
+    accessKeyId: need("S3_ACCESS_KEY_ID"), secretAccessKey: need("S3_SECRET_ACCESS_KEY"),
+  });
+  return { storage, workerToken };
 }
 
 export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets) {
@@ -64,32 +84,23 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets) {
     });
     identityRoutes(app, identity);
 
-    if (settings.uploads.enabled) {
-      const need = (name: string) => {
-        const value = process.env[name];
-        if (!value) throw new Error(`${name} must be set when uploads are enabled`);
-        return value;
-      };
-      const workerToken = need("WORKER_TOKEN");
-      if (workerToken.length < 32) throw new Error("WORKER_TOKEN must be at least 32 characters");
-      const storage = createS3Storage({
-        bucketUrl: need("S3_BUCKET_URL"), region: need("S3_REGION"),
-        accessKeyId: need("S3_ACCESS_KEY_ID"), secretAccessKey: need("S3_SECRET_ACCESS_KEY"),
-      });
-      uploadRoutes(app, {
-        pool, identity, storage, workerToken, maxBytes: settings.uploads.max_file_size_mb * 1024 * 1024,
-        perHour: settings.uploads.per_hour, maxClients: settings.security.max_tracked_clients,
-      });
-    }
+    const { posts, comments, reactions, reports, feeds, moderation: rules } = settings;
+    const uploads = secrets.uploads && createUploads(pool, secrets.uploads.storage, settings.uploads);
+    const moderation = uploads && rules.enabled ? createModeration(pool, uploads, rules, feeds.nsfw_feed_enabled) : undefined;
 
     // Social features need an identity, so they live inside this block. Each has its own switch.
     const shared = { pool, identity, max_tracked_clients: settings.security.max_tracked_clients };
-    const { posts, comments, reactions, reports, feeds } = settings;
+    const nsfwEnabled = feeds.nsfw_feed_enabled;
     if (posts.enabled) {
-      postRoutes(app, { ...shared, settings: posts });
-      if (feeds.general_feed_enabled) feedRoutes(app, { pool, identity, posts, comments });
-      if (comments.enabled) commentRoutes(app, { ...shared, settings: comments });
-      if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions });
+      if (uploads) {
+        uploadRoutes(app, { identity, uploads, perHour: settings.uploads.per_hour, maxClients: shared.max_tracked_clients });
+      }
+      // Without moderation, images stay in quarantine and their posts are never published.
+      if (moderation) moderationRoutes(app, { moderation, workerToken: secrets.uploads!.workerToken, adminToken: secrets.adminToken });
+      postRoutes(app, { ...shared, settings: posts, nsfwEnabled, uploads, queue: moderation });
+      feedRoutes(app, { pool, identity, posts, comments, uploads, nsfwEnabled, generalEnabled: feeds.general_feed_enabled });
+      if (comments.enabled) commentRoutes(app, { ...shared, settings: comments, nsfwEnabled });
+      if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions, nsfwEnabled });
       if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, adminToken: secrets.adminToken });
     }
   }

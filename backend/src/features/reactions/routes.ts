@@ -11,19 +11,19 @@ import * as repository from "./repository.ts";
 
 export function reactionRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; settings: ReactionsSettings; max_tracked_clients: number },
+  deps: { pool: Pool; identity: Identity; settings: ReactionsSettings; max_tracked_clients: number; nsfwEnabled: boolean },
 ): void {
   const { pool, identity, settings } = deps;
   const limiter = createRateLimiter({ limit: settings.per_minute, window_seconds: 60, max_keys: deps.max_tracked_clients });
 
   // Throws (and so rolls the like back) unless the target and its post are visible.
-  async function apply(client: PoolClient, target: repository.Target, id: string, change: number): Promise<void> {
+  async function apply(client: PoolClient, ratings: posts.Rating[], target: repository.Target, id: string, change: number): Promise<void> {
     if (target === "post") {
-      if (!(await posts.count(client, "general", id, "like_count", change))) throw notFound();
+      if (!(await posts.count(client, ratings, id, "like_count", change))) throw notFound();
       return;
     }
     const postId = await comments.countLikes(client, id, change);
-    if (!postId || !(await posts.find(client, "general", postId))) throw notFound();
+    if (!postId || !(await posts.find(client, ratings, postId))) throw notFound();
   }
 
   async function handle(target: repository.Target, liked: boolean, request: FastifyRequest, reply: FastifyReply) {
@@ -35,7 +35,7 @@ export function reactionRoutes(
       const change = await repository.setLike(client, target, id, visitor.id, liked).catch((error) => {
         throw error.code === "23503" ? notFound() : error;
       });
-      await apply(client, target, id, change);
+      await apply(client, posts.allowedRatings(request, deps.nsfwEnabled), target, id, change);
     });
     return { liked };
   }

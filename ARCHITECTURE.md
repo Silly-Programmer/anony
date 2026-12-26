@@ -167,6 +167,14 @@ Starting thresholds of 0.20 and 0.90 are placeholders to be calibrated in Phase 
 
 **Three strikes (configurable):** 1 warning; 2 strong warning; 3 posting paused 24 h; 4 paused 7 days; 5 or more, 30 days and moderator review. Strikes expire after 90 days. A successful appeal reverses the strike.
 
+## Changes in Phase 5
+
+- **Uploads go through the API**, not straight to storage with a signed URL. The API checks the bytes before anything is stored, and the bucket needs no CORS rules. Cost: image traffic passes through the API once. Images are still viewed directly from storage with short-lived links.
+- **The sensitive section runs in development.** Production still refuses it, and uploads, at startup.
+- `moderation` depends on `posts` and `uploads`; `posts` receives its image queue from `app.ts`, so there is no cycle and no separate `publishing` feature.
+- The model is NSFWJS `MobileNetV2Mid` (MIT) on TensorFlow.js, replacing ONNX Runtime: a safe/unsafe model cannot separate suggestive from explicit. Its five classes can. Images are sorted automatically instead of being held.
+- Accounts of strikes and appeals remain Phase 6.
+
 ## 7. Scalability
 
 | Bottleneck | Now | Later |

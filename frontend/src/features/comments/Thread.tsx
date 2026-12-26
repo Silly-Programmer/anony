@@ -6,12 +6,15 @@ import { ReportButton } from "@/features/reports/ReportButton";
 import { ConfirmDelete } from "@/shared/ui/ConfirmDelete";
 import { apiSend, errorText } from "@/shared/api-client";
 import { Composer } from "@/shared/ui/Composer";
+import { RichText } from "@/shared/richtext/RichText";
 import { timeAgo } from "@/shared/ui/time";
 
 export interface Comment {
   id: string;
   parent_id: string | null;
   depth: number;
+  name: string | null;
+  op: boolean;
   body: string | null;
   like_count: number;
   created_at: string;
@@ -79,6 +82,8 @@ function Item(props: Props & { comment: Comment }) {
     <div className={comment.depth > 0 ? "ml-2 border-l-2 border-line pl-3" : "card mb-3"}>
       <div className="py-3">
         <p className="text-sm text-muted">
+          {comment.name && <span className="mr-2 font-head font-bold text-text">{comment.name}</span>}
+          {comment.op && <span className="mr-2 rounded-full border border-line px-2 font-mono text-xs text-tag" title="Wrote the post">OP</span>}
           {timeAgo(comment.created_at)}
           {comment.mine && <span className="ml-2 font-bold text-accent">Yours</span>}
         </p>
@@ -86,7 +91,7 @@ function Item(props: Props & { comment: Comment }) {
           <p className="italic text-muted">This reply was removed.</p>
         ) : (
           <>
-            <p className="whitespace-pre-wrap break-words">{comment.body}</p>
+            <RichText text={comment.body} />
             <div className="-ml-2 mt-1 flex flex-wrap items-center gap-4">
               <LikeButton target="comments" id={comment.id} liked={comment.liked} count={comment.like_count} />
               {comment.depth < props.maxDepth && (

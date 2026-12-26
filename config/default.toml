@@ -1,12 +1,13 @@
 [server]
 host = "0.0.0.0"
 port = 8080
-request_timeout_seconds = 15
+request_timeout_seconds = 60
 max_body_bytes = 65536
 
 [database]
 max_connections = 5
-acquire_timeout_seconds = 5
+# Neon sleeps when idle; waking it can take a few seconds.
+acquire_timeout_seconds = 15
 query_timeout_seconds = 10
 migrate_on_start = false
 
@@ -54,4 +55,22 @@ per_hour = 10
 [uploads]
 enabled = false
 max_file_size_mb = 10
-per_hour = 10
+max_images_per_post = 4
+per_hour = 30
+# How long an image link works before the browser must reload the page.
+url_expiry_seconds = 3600
+
+[moderation]
+enabled = true
+# Scores run from 0 to 1. Test them on your own lawful images.
+# Suggestive or explicit above this: the post goes to the 18+ section.
+adult_above = 0.5
+# Explicit above this: not published anywhere.
+block_above = 0.6
+# true = a person also approves every 18+ image before it shows.
+nsfw_images_need_review = false
+max_attempts = 3
+lease_seconds = 120
+retry_delay_seconds = 30
+# With no new uploads, the database is checked only this often, so Neon can sleep.
+idle_sweep_minutes = 60

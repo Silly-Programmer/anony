@@ -1,4 +1,4 @@
-import { buildApp, loadSettings } from "./app.ts";
+import { buildApp, loadSettings, loadUploadSecrets } from "./app.ts";
 import { parseEnvironment } from "./core/config.ts";
 import { createPool, migrate } from "./core/database.ts";
 import { loadSecurity } from "./core/security.ts";
@@ -8,7 +8,7 @@ import { loadIdentitySecrets } from "./features/anonymous_identity/index.ts";
 const environment = parseEnvironment(process.env.APP_ENV);
 const settings = loadSettings(environment, process.env);
 const url = process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL must be set");
+if (!url) throw new Error("DATABASE_URL must be set in the .env file (your Neon connection string)");
 const migrationUrl = process.env.MIGRATION_DATABASE_URL || url;
 const command = process.argv[2];
 
@@ -23,6 +23,7 @@ if (command === "migrate") {
     security: loadSecurity(settings.security, environment, process.env),
     identity: loadIdentitySecrets(environment, process.env),
     adminToken: loadAdminToken(process.env),
+    uploads: loadUploadSecrets(settings, process.env),
   };
   if (settings.database.migrate_on_start) await migrate(migrationUrl);
   const pool = createPool(url, settings.database);

@@ -54,7 +54,7 @@ export function reportRoutes(
       if (input.action === "remove" && input.target_type === "post") await posts.remove(client, input.target_id);
       if (input.action === "remove" && input.target_type === "comment") {
         const postId = await comments.remove(client, input.target_id);
-        if (postId) await posts.count(client, "general", postId, "reply_count", -1);
+        if (postId) await posts.count(client, ["general", "nsfw"], postId, "reply_count", -1);
       }
       await repository.close(client, input, input.action === "remove" ? "removed" : "dismissed");
     });

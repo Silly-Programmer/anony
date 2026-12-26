@@ -1,3 +1,17 @@
-{ "name": "moderation-engine", "private": true, "type": "module", "engines": { "node": ">=22.18" },
-  "scripts": { "start": "node --env-file-if-exists=.env src/main.ts" },
-  "dependencies": { "sharp": "0.35.5" } }
+{
+  "name": "moderation-engine",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node --env-file-if-exists=../.env src/main.ts",
+    "check": "node --env-file-if-exists=../.env scripts/check-model.ts",
+    "calibrate": "node --env-file-if-exists=../.env scripts/calibrate.ts",
+    "test": "node --test \"tests/*.test.ts\""
+  },
+  "dependencies": {
+    "@tensorflow/tfjs": "^4.22.0",
+    "nsfwjs": "^4.2.1",
+    "sharp": "0.35.5"
+  }
+}

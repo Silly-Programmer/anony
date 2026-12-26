@@ -1,32 +1,68 @@
 import type { FastifyInstance } from "fastify";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
+import { transaction } from "../../core/database.ts";
 import { AppError } from "../../core/errors.ts";
 import { idParam, notFound, parse, textSchema } from "../../core/input.ts";
 import { createRateLimiter, enforce } from "../../core/rate_limit.ts";
 import type { Identity } from "../anonymous_identity/index.ts";
+import type { Uploads } from "../uploads/index.ts";
 import type { PostsSettings } from "./config.ts";
+import { randomName } from "./names.ts";
 import * as repository from "./repository.ts";
 import { postView } from "./service.ts";
 
+/** What happens to attached images. Supplied by app.ts, so posts does not depend on moderation. */
+export interface ImageQueue {
+  enqueue(client: PoolClient, mediaIds: string[]): Promise<void>;
+  /** Called after the transaction commits. */
+  wake(): void;
+}
+
 export function postRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; settings: PostsSettings; max_tracked_clients: number },
+  deps: {
+    pool: Pool; identity: Identity; settings: PostsSettings; max_tracked_clients: number;
+    nsfwEnabled: boolean; uploads?: Uploads; queue?: ImageQueue;
+  },
 ): void {
-  const { pool, identity, settings } = deps;
+  const { pool, identity, settings, uploads } = deps;
   const limiter = createRateLimiter({ limit: settings.per_10_minutes, window_seconds: 600, max_keys: deps.max_tracked_clients });
-  const input = z.strictObject({ body: textSchema(settings.max_text_length) });
+  const maxImages = uploads?.maxImages ?? 0;
+  const input = z.strictObject({
+    body: z.string().default(""),
+    rating: z.enum(["general", "nsfw"]).default("general"),
+    media_ids: z.array(z.uuid()).max(maxImages, `A post can have at most ${maxImages} images.`).default([]),
+  });
 
   app.post("/api/v1/posts", async (request, reply) => {
     // Validate first, so a bad request does not create an identity.
-    const { body } = parse(input, request.body);
+    const raw = parse(input, request.body);
+    const mediaIds = [...new Set(raw.media_ids)];
+    const body = mediaIds.length && !raw.body.trim() ? "" : parse(textSchema(settings.max_text_length), raw.body);
+    if (raw.rating === "nsfw" && !deps.nsfwEnabled) throw new AppError(400, "bad_request", "The sensitive section is switched off.");
+
     const visitor = await identity.ensure(request, reply);
     enforce(limiter, visitor.id, reply);
-    if (await repository.isRepeat(pool, visitor.id, body)) {
+    if (body && !mediaIds.length && (await repository.isRepeat(pool, visitor.id, body))) {
       throw new AppError(409, "duplicate", "You already posted this.");
     }
+
+    const row = await transaction(pool, async (client) => {
+      const post = await repository.insert(client, {
+        authorId: visitor.id, name: randomName(), body, rating: raw.rating,
+        // Images are never public before they have been checked.
+        status: mediaIds.length ? "pending" : "published",
+      });
+      if (mediaIds.length) {
+        await uploads!.attach(client, mediaIds, visitor.id, post.id);
+        await deps.queue?.enqueue(client, mediaIds);
+      }
+      return post;
+    });
+    if (mediaIds.length) deps.queue?.wake();
     reply.code(201);
-    return postView(await repository.insert(pool, visitor.id, body), visitor, new Set());
+    return postView(row, visitor, new Set());
   });
 
   app.delete("/api/v1/posts/:id", async (request, reply) => {

@@ -2,18 +2,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { apiGet } from "@/shared/api-client";
 import { theme } from "@/theme/theme";
 
 // Add or reorder menu entries here. Icons are 24px line paths.
 const items = [
   { href: "/", label: "Home", icon: "M4 11l8-7 8 7v9h-5v-6H9v6H4z" },
   { href: "/popular", label: "Popular", icon: "M9 4L7 20M17 4l-2 16M4 9h16M3 15h16" },
+  { href: "/nsfw", label: "18+", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM6 6l12 12" },
   { href: "/settings", label: "Settings", icon: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4" },
   { href: "/about", label: "Privacy", icon: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z" },
 ];
 
 export function Sidebar() {
   const path = usePathname().replace(/(.)\/$/, "$1");
+  const [nsfw, setNsfw] = useState(false);
+  useEffect(() => void apiGet<{ nsfw_enabled: boolean }>("/v1/feeds/config").then((c) => setNsfw(c.nsfw_enabled), () => {}), []);
   return (
     <nav
       aria-label="Main"
@@ -24,7 +29,7 @@ export function Sidebar() {
         <span className="ml-auto font-mono text-xs text-tag">ANON</span>
       </Link>
       <ul className="flex justify-around md:mt-4 md:block md:space-y-1">
-        {items.map((item) => (
+        {items.filter((item) => item.href !== "/nsfw" || nsfw).map((item) => (
           <li key={item.href}>
             <Link
               href={item.href}

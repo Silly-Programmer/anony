@@ -1,5 +1,10 @@
 // The only public interface of this feature.
 export { postsSchema, type PostsSettings } from "./config.ts";
-export { count, find, forModeration, latest, popular, remove, type Cursor, type PostRow, type Rating } from "./repository.ts";
-export { postRoutes } from "./routes.ts";
+export { randomName } from "./names.ts";
+export { allowedRatings, optedIn } from "./rating.ts";
+export {
+  count, find, findWaiting, forModeration, latest, lock, moveToSensitive, popular, remove, setStatus, waiting,
+  type Cursor, type PostRow, type Rating, type Status,
+} from "./repository.ts";
+export { postRoutes, type ImageQueue } from "./routes.ts";
 export { postView } from "./service.ts";

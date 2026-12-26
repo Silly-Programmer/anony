@@ -7,6 +7,7 @@ export interface CommentRow {
   parent_id: string | null;
   depth: number;
   author_id: string | null;
+  author_name: string;
   body: string;
   like_count: number;
   created_at: Date;
@@ -14,7 +15,7 @@ export interface CommentRow {
 }
 
 const VISIBLE = "status = 'published' AND deleted_at IS NULL";
-const COLUMNS = `id, post_id, parent_id, depth, author_id, body, like_count, created_at, (${VISIBLE}) AS visible`;
+const COLUMNS = `id, post_id, parent_id, depth, author_id, author_name, body, like_count, created_at, (${VISIBLE}) AS visible`;
 
 export async function thread(pool: Pool, postId: string): Promise<CommentRow[]> {
   const result = await pool.query<CommentRow>(`SELECT ${COLUMNS} FROM comments WHERE post_id = $1 ORDER BY created_at, id`, [postId]);
@@ -33,11 +34,11 @@ export async function total(client: PoolClient, postId: string): Promise<number>
 
 export async function insert(
   client: PoolClient,
-  values: { postId: string; parentId: string | null; depth: number; authorId: string; body: string },
+  values: { postId: string; parentId: string | null; depth: number; authorId: string; name: string; body: string },
 ): Promise<CommentRow> {
   const result = await client.query<CommentRow>(
-    `INSERT INTO comments (post_id, parent_id, depth, author_id, body) VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}`,
-    [values.postId, values.parentId, values.depth, values.authorId, values.body],
+    `INSERT INTO comments (post_id, parent_id, depth, author_id, author_name, body) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLUMNS}`,
+    [values.postId, values.parentId, values.depth, values.authorId, values.name, values.body],
   );
   return result.rows[0]!;
 }
@@ -67,4 +68,10 @@ export async function countLikes(client: PoolClient, id: string, by: number): Pr
 export async function forModeration(pool: Pool, id: string): Promise<{ body: string; status: string; post_id: string } | null> {
   const result = await pool.query("SELECT body, status, post_id FROM comments WHERE id = $1", [id]);
   return result.rows[0] ?? null;
+}
+
+/** Who is called what in one thread, so a person keeps one name there. */
+export async function names(client: PoolClient, postId: string): Promise<Array<{ author_id: string | null; author_name: string }>> {
+  const result = await client.query("SELECT DISTINCT author_id, author_name FROM comments WHERE post_id = $1", [postId]);
+  return result.rows;
 }

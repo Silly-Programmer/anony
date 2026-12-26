@@ -13,7 +13,7 @@ import { commentView } from "./service.ts";
 
 export function commentRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; settings: CommentsSettings; max_tracked_clients: number },
+  deps: { pool: Pool; identity: Identity; settings: CommentsSettings; max_tracked_clients: number; nsfwEnabled: boolean },
 ): void {
   const { pool, identity, settings } = deps;
   const limiter = createRateLimiter({ limit: settings.per_10_minutes, window_seconds: 600, max_keys: deps.max_tracked_clients });
@@ -27,7 +27,9 @@ export function commentRoutes(
 
     const row = await transaction(pool, async (client) => {
       // Updating the post first locks it, so the checks below cannot race.
-      if (!(await posts.count(client, "general", postId, "reply_count", 1))) throw notFound();
+      const ratings = posts.allowedRatings(request, deps.nsfwEnabled);
+      if (!(await posts.count(client, ratings, postId, "reply_count", 1))) throw notFound();
+      const post = (await posts.find(client, ratings, postId))!;
       let depth = 0;
       if (parent_id) {
         const parent = await repository.depthOf(client, postId, parent_id);
@@ -38,10 +40,17 @@ export function commentRoutes(
       if ((await repository.total(client, postId)) >= settings.max_per_post) {
         throw new AppError(409, "thread_full", "This thread is full.");
       }
-      return repository.insert(client, { postId, parentId: parent_id ?? null, depth, authorId: visitor.id, body });
+      const used = await repository.names(client, postId);
+      const name =
+        post.author_id === visitor.id
+          ? post.author_name
+          : (used.find((entry) => entry.author_id === visitor.id)?.author_name ??
+            posts.randomName(new Set([post.author_name, ...used.map((entry) => entry.author_name)])));
+      const inserted = await repository.insert(client, { postId, parentId: parent_id ?? null, depth, authorId: visitor.id, name, body });
+      return { inserted, postAuthor: post.author_id };
     });
     reply.code(201);
-    return commentView(row, visitor, new Set());
+    return commentView(row.inserted, visitor, new Set(), row.postAuthor);
   });
 
   app.delete("/api/v1/comments/:id", async (request, reply) => {
@@ -51,7 +60,7 @@ export function commentRoutes(
     await transaction(pool, async (client) => {
       const postId = await repository.softDelete(client, id, visitor.id);
       if (!postId) throw notFound();
-      await posts.count(client, "general", postId, "reply_count", -1);
+      await posts.count(client, ["general", "nsfw"], postId, "reply_count", -1);
     });
     return { deleted: true };
   });

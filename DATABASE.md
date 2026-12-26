@@ -80,3 +80,6 @@ Proposed retention, to be confirmed by a lawyer:
 | Abandoned uploads | 24 hours |
 | Posts deleted by their author | Hidden at once; purged after the legally required period |
 | Content under a legal or safety hold | As the law requires, access restricted and logged |
+
+Migration 0005 adds `author_name` to posts and comments, image order and size on `media`, retry and lease columns on `moderation_jobs`, and `moderation_results`.
+Migration 0006 adds the `adult` and `blocked` verdicts and `adult_score`.

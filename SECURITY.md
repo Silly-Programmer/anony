@@ -78,3 +78,12 @@ One `ADMIN_TOKEN` in the environment. No accounts, TOTP or audit table yet; deci
 | Tampered model or dependency | Pinned versions, model checksums, `npm audit` |
 
 Logs never contain tokens, signed URLs, post bodies or raw IPs from our code.
+
+### As built in Phase 5
+
+- Uploads are checked by content, stored privately, and public only after a check. The original (with EXIF) is deleted once processed.
+- A failed check never publishes. A successful one sorts the image automatically, **with no human check**, including in the 18+ section (the owner's choice; `moderation.nsfw_images_need_review` turns review back on). The model cannot judge age or consent, and it makes mistakes. Reports and `/admin` are the only backstop.
+- The 18+ gate is a self-declaration, not age verification.
+- **Still missing:** known-abuse hash matching, so production refuses uploads and the sensitive feed. Do not remove that check to get around it.
+- Deleting a post hides it, but its processed images stay in the bucket until a retention rule is added. Image links already issued work until they expire (1 hour).
+- The thresholds and the model have not been calibrated or evaluated by us.

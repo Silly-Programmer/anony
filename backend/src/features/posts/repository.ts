@@ -3,9 +3,14 @@ import type { Pool, PoolClient } from "pg";
 
 export type Rating = "general" | "nsfw";
 
+export type Status = "pending" | "published" | "held" | "removed";
+
 export interface PostRow {
   id: string;
   author_id: string | null;
+  author_name: string;
+  rating: Rating;
+  status: Status;
   body: string;
   like_count: number;
   reply_count: number;
@@ -17,7 +22,7 @@ export interface Cursor {
   id: string;
 }
 
-const COLUMNS = "id, author_id, body, like_count, reply_count, created_at";
+const COLUMNS = "id, author_id, author_name, rating, status, body, like_count, reply_count, created_at";
 const VISIBLE = "rating = $1 AND status = 'published' AND deleted_at IS NULL";
 
 export async function latest(pool: Pool, rating: Rating, limit: number, after?: Cursor): Promise<PostRow[]> {
@@ -38,8 +43,32 @@ export async function popular(pool: Pool, rating: Rating, limit: number, hours: 
   return result.rows;
 }
 
-export async function find(db: Pool | PoolClient, rating: Rating, id: string): Promise<PostRow | null> {
-  const result = await db.query<PostRow>(`SELECT ${COLUMNS} FROM posts WHERE ${VISIBLE} AND id = $2`, [rating, id]);
+/** For reading one post. Callers pass every rating the visitor may see. */
+export async function find(db: Pool | PoolClient, ratings: Rating[], id: string): Promise<PostRow | null> {
+  const result = await db.query<PostRow>(
+    `SELECT ${COLUMNS} FROM posts WHERE rating = ANY($1::content_rating[]) AND status = 'published' AND deleted_at IS NULL AND id = $2`,
+    [ratings, id],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** An author may see their own post while its images are being checked, or just after removal. */
+const WAITING = `author_id = $2 AND deleted_at IS NULL
+  AND (status IN ('pending', 'held') OR (status = 'removed' AND created_at > now() - interval '1 day'))`;
+
+export async function waiting(pool: Pool, rating: Rating, authorId: string): Promise<PostRow[]> {
+  const result = await pool.query<PostRow>(
+    `SELECT ${COLUMNS} FROM posts WHERE rating = $1 AND ${WAITING} ORDER BY created_at DESC LIMIT 10`,
+    [rating, authorId],
+  );
+  return result.rows;
+}
+
+export async function findWaiting(pool: Pool, ratings: Rating[], authorId: string, id: string): Promise<PostRow | null> {
+  const result = await pool.query<PostRow>(
+    `SELECT ${COLUMNS} FROM posts WHERE rating = ANY($1::content_rating[]) AND ${WAITING} AND id = $3`,
+    [ratings, authorId, id],
+  );
   return result.rows[0] ?? null;
 }
 
@@ -52,8 +81,14 @@ export async function isRepeat(pool: Pool, authorId: string, body: string): Prom
   return result.rows.length > 0;
 }
 
-export async function insert(pool: Pool, authorId: string, body: string): Promise<PostRow> {
-  const result = await pool.query<PostRow>(`INSERT INTO posts (author_id, body) VALUES ($1, $2) RETURNING ${COLUMNS}`, [authorId, body]);
+export async function insert(
+  client: PoolClient,
+  values: { authorId: string; name: string; body: string; rating: Rating; status: Status },
+): Promise<PostRow> {
+  const result = await client.query<PostRow>(
+    `INSERT INTO posts (author_id, author_name, body, rating, status) VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}`,
+    [values.authorId, values.name, values.body, values.rating, values.status],
+  );
   return result.rows[0]!;
 }
 
@@ -68,24 +103,38 @@ export async function softDelete(pool: Pool, id: string, authorId: string): Prom
 /** Changes a counter on a visible post and locks the row. False if the post is not visible. */
 export async function count(
   client: PoolClient,
-  rating: Rating,
+  ratings: Rating[],
   id: string,
   column: "like_count" | "reply_count",
   by: number,
 ): Promise<boolean> {
   const result = await client.query(
-    `UPDATE posts SET ${column} = greatest(${column} + $3, 0) WHERE ${VISIBLE} AND id = $2`,
-    [rating, id, by],
+    `UPDATE posts SET ${column} = greatest(${column} + $3, 0) WHERE rating = ANY($1::content_rating[]) AND status = 'published' AND deleted_at IS NULL AND id = $2`,
+    [ratings, id, by],
   );
   return result.rowCount === 1;
 }
 
-export async function forModeration(pool: Pool, id: string): Promise<{ body: string; status: string } | null> {
-  const result = await pool.query("SELECT body, status FROM posts WHERE id = $1", [id]);
+export async function forModeration(db: Pool | PoolClient, id: string): Promise<{ body: string; status: Status; rating: Rating } | null> {
+  const result = await db.query("SELECT body, status, rating FROM posts WHERE id = $1", [id]);
   return result.rows[0] ?? null;
 }
 
 /** Keeps the row, so there is something to review or preserve. */
 export async function remove(client: PoolClient, id: string): Promise<void> {
   await client.query("UPDATE posts SET status = 'removed' WHERE id = $1", [id]);
+}
+
+/** The result of an image check. Never revives a post that was already removed. */
+export async function setStatus(client: PoolClient, id: string, status: Status): Promise<void> {
+  await client.query("UPDATE posts SET status = $2 WHERE id = $1 AND status <> 'removed'", [id, status]);
+}
+
+/** Locks the post, so two image results for it are applied one after the other. */
+export async function lock(client: PoolClient, id: string): Promise<void> {
+  await client.query("SELECT 1 FROM posts WHERE id = $1 FOR UPDATE", [id]);
+}
+
+export async function moveToSensitive(client: PoolClient, id: string): Promise<void> {
+  await client.query("UPDATE posts SET rating = 'nsfw' WHERE id = $1", [id]);
 }

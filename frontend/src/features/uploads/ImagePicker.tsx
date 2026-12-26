@@ -1,42 +1,59 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiGet, apiSend, errorText } from "@/shared/api-client";
+import { useEffect, useMemo, useState } from "react";
+import { apiUpload } from "@/shared/api-client";
 
-/** Shows nothing while uploads are switched off on the server. */
-export function ImagePicker() {
-  const [maxBytes, setMaxBytes] = useState(0);
-  const [preview, setPreview] = useState("");
+export interface ImageLimits {
+  max_count: number;
+  max_bytes: number;
+}
+
+/** Uploads the chosen files one by one and returns their ids, in order. */
+export async function uploadImages(files: File[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const file of files) ids.push((await apiUpload<{ id: string }>("/v1/uploads", file)).id);
+  return ids;
+}
+
+export function Previews({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+  const urls = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
+  useEffect(() => () => urls.forEach((url) => URL.revokeObjectURL(url)), [urls]);
+  if (!files.length) return null;
+  return (
+    <ul className="mt-2 grid max-w-md grid-cols-4 gap-2">
+      {urls.map((url, index) => (
+        <li key={url} className="relative min-w-0">
+          <img src={url} alt={`Selected image ${index + 1}`} className="aspect-square w-full rounded-md border border-line object-cover" />
+          <button type="button" aria-label={`Remove image ${index + 1}`} onClick={() => onChange(files.filter((_, i) => i !== index))}
+            className="absolute top-1 right-1 size-7 cursor-pointer rounded-full bg-black/70 text-lg leading-none text-white">×</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function AddImages({ files, limits, onChange }: { files: File[]; limits: ImageLimits; onChange: (files: File[]) => void }) {
   const [message, setMessage] = useState("");
 
-  useEffect(() => void apiGet<{ max_bytes: number }>("/v1/uploads/config").then((c) => setMaxBytes(c.max_bytes), () => {}), []);
-  useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
-
-  async function send(file: File) {
-    if (file.size > maxBytes) return setMessage("That image is too large.");
-    setPreview(URL.createObjectURL(file));
-    setMessage("Uploading…");
-    try {
-      const { id, upload_url } = await apiSend<{ id: string; upload_url: string }>("POST", "/v1/uploads", { content_type: file.type, size: file.size });
-      const put = await fetch(upload_url, { method: "PUT", body: file, headers: { "content-type": file.type } });
-      if (!put.ok) throw new Error("upload failed");
-      await apiSend("POST", `/v1/uploads/${id}/complete`);
-      setMessage("Uploaded privately. It stays hidden until it has been reviewed.");
-    } catch (error) {
-      setMessage(errorText(error));
-    }
+  function add(chosen: File[]) {
+    const fits = chosen.filter((file) => file.size <= limits.max_bytes);
+    const next = [...files, ...fits].slice(0, limits.max_count);
+    setMessage(
+      fits.length < chosen.length ? `Images must be under ${Math.floor(limits.max_bytes / 1048576)} MB.`
+      : files.length + fits.length > limits.max_count ? `At most ${limits.max_count} images per post.`
+      : "",
+    );
+    onChange(next);
   }
 
-  if (!maxBytes) return null;
   return (
-    <div className="card py-3 text-sm">
-      <label className="button-quiet inline-flex items-center">
-        Add an image
-        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
-          onChange={(event) => { const file = event.target.files?.[0]; if (file) void send(file); event.target.value = ""; }} />
+    <>
+      <label className="button-quiet inline-flex items-center focus-within:outline-2 focus-within:outline-accent">
+        Add images
+        <input type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only"
+          onChange={(event) => { add([...(event.target.files ?? [])]); event.target.value = ""; }} />
       </label>
-      {preview && <img src={preview} alt="Your selected image" className="mt-3 max-h-48 rounded-md" />}
-      {message && <p role="status" className="mt-2 text-muted">{message}</p>}
-    </div>
+      {message && <span role="status" className="text-sm text-muted">{message}</span>}
+    </>
   );
 }

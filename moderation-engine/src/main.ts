@@ -1,39 +1,73 @@
-// The worker holds one secret and no database or storage passwords.
+// The worker holds one secret and no database or storage passwords. One image at a time keeps memory low.
+import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
-import { processImage } from "./process.ts";
+import { loadClassifier } from "./classifier.ts";
+import { loadConfig } from "./config.ts";
+import { runJob, type Job } from "./job.ts";
+import { httpTransfer } from "./transfer.ts";
 
-const { API_URL = "http://localhost:8080", WEBSITE_ORIGIN = "http://localhost:3000", WORKER_TOKEN } = process.env;
-if (!WORKER_TOKEN) throw new Error("WORKER_TOKEN is required");
+const config = loadConfig(process.env);
+if (!config.workerToken) throw new Error("WORKER_TOKEN is required (run: npm run setup)");
+const log = (level: string, message: string, extra: object = {}) =>
+  console.log(JSON.stringify({ level, time: new Date().toISOString(), message, ...extra }));
 
-const timeout = () => AbortSignal.timeout(30_000);
-async function api(path: string, body: object) {
-  const response = await fetch(`${API_URL}/api/v1/worker/${path}`, {
-    method: "POST", signal: timeout(), body: JSON.stringify(body),
-    headers: { authorization: `Bearer ${WORKER_TOKEN}`, "content-type": "application/json", origin: WEBSITE_ORIGIN, "x-anon-request": "1" },
+const classifier = await loadClassifier(config.model);
+log("info", "model loaded", { model: classifier.name });
+
+async function api<T>(path: string, body: object): Promise<T> {
+  const response = await fetch(`${config.apiUrl}/api/v1/worker/${path}`, {
+    method: "POST", signal: AbortSignal.timeout(30_000), body: JSON.stringify(body),
+    headers: {
+      authorization: `Bearer ${config.workerToken}`, "content-type": "application/json",
+      origin: config.websiteOrigin, "x-anon-request": "1",
+    },
   });
-  if (!response.ok) throw new Error(`API ${response.status}`);
-  return response.json();
-}
-async function transfer(url: string, data?: Buffer) {
-  const response = await fetch(url, data ? { method: "PUT", body: new Uint8Array(data), headers: { "content-type": "image/webp" }, signal: timeout() } : { signal: timeout() });
-  if (!response.ok) throw new Error(`storage ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+  if (!response.ok) {
+    throw new Error(response.status === 404
+      ? "the API refused the worker: check WORKER_TOKEN, and that uploads are enabled"
+      : `API returned ${response.status}`);
+  }
+  return (await response.json()) as T;
 }
 
-for (;;) {
+let stopping = false;
+const stop = new AbortController();
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => {
+    log("info", "stopping after the current job");
+    stopping = true;
+    stop.abort();
+    health?.close();
+  });
+}
+
+let lastContact = 0;
+const health = config.healthPort
+  ? createServer((_request, response) => {
+      const ok = Date.now() - lastContact < (config.jobTimeoutSeconds + config.pollSeconds + 60) * 1000;
+      response.writeHead(ok ? 200 : 503).end(ok ? "ok" : "no contact with the API");
+    }).listen(config.healthPort, "127.0.0.1")
+  : undefined;
+
+const pause = (seconds: number) => sleep(seconds * 1000, undefined, { signal: stop.signal }).catch(() => {});
+
+while (!stopping) {
   try {
-    const { job } = (await api("claim", {})) as { job: { id: string; download_url: string; clean_url: string; thumbnail_url: string } | null };
-    if (!job) { await sleep(10_000); continue; }
-    const input = await transfer(job.download_url); // A network failure here is retried later.
-    const output = await processImage(input).catch(() => null);
-    if (output) {
-      await transfer(job.clean_url, output.clean);
-      await transfer(job.thumbnail_url, output.thumbnail);
+    const { job } = await api<{ job: Job | null }>("claim", {});
+    lastContact = Date.now();
+    if (!job) {
+      await pause(config.pollSeconds);
+      continue;
     }
-    await api(`jobs/${job.id}/result`, { ok: output !== null });
-    console.log(JSON.stringify({ job: job.id, ok: output !== null }));
+    const started = Date.now();
+    const result = await runJob(job, classifier, httpTransfer, config.jobTimeoutSeconds * 1000);
+    await api(`jobs/${job.id}/result`, result);
+    log("info", "job done", {
+      job: job.id, ms: Date.now() - started,
+      ...(result.ok ? { explicit: Number(result.explicit.toFixed(3)), adult: Number(result.adult.toFixed(3)) } : { failed: result.reason }),
+    });
   } catch (error) {
-    console.error(JSON.stringify({ error: String(error) }));
-    await sleep(10_000);
+    log("error", String(error instanceof Error ? error.message : error));
+    await pause(10);
   }
 }

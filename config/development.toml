@@ -4,5 +4,9 @@ migrate_on_start = true
 [security]
 public_origin = "http://localhost:3000"
 
+[feeds]
+# The sensitive section runs locally. Production refuses it (see SECURITY.md).
+nsfw_feed_enabled = true
+
 [log]
 level = "debug"

@@ -1,25 +1,19 @@
 # Project status (26 December 2026)
 
 ## Completed
-- Phase 0: architecture, approved.
-- Phase 1: foundation in TypeScript, approved.
-- Phase 2: anonymous identity, rate limits, proxy. Approved.
-
-- Phase 3: posts, replies, likes, deletion, general feed, reports, admin removal, new interface. Approved (user asked to start Phase 4).
-
-## Current architecture
-Fastify API (`core` plus `features`: health, anonymous_identity, posts, comments, reactions, feeds, reports, admin_auth; uploads holds only its launch gate), PostgreSQL, static Next.js site with a Pages Function proxy.
+- Phases 0 to 4, in TypeScript (Rust was dropped in Phase 1).
+- Phase 5, waiting for approval: NSFWJS worker with retries, timeouts and automatic sorting; images attached to posts; formatting; random per-thread names; 18+ section (development only); review page.
 
 ## Testing
-- Passed: type checks, 30 backend tests (PostgreSQL 16), 5 frontend tests, static build, and a headless Chromium run (post, like, reply, report, theme, delete).
-- Not run: Docker, other browsers, real deployment, load testing. `npm audit` not rerun (no dependency changes).
+- Passed against PostgreSQL 16: 39 backend tests, 10 frontend tests, 5 worker tests, and a browser run of the whole flow with the real worker process.
+- Those runs used stand-ins for `fastify`, `pg`, `zod` types, the model libraries and storage, because packages could not be installed. The browser run used a test bundle, not Next.js.
+- **Not run:** `npm install`, the real model (TensorFlow.js, NSFWJS), Neon, Tigris, `next build`, `next dev`.
 
 ## Known issues
-- Rate limits are in memory: one API instance only, reset on restart.
-- Clearing cookies gives a new identity.
-- Popular shows one page. A thread loads all its replies (capped at 500).
-- No Content Security Policy yet. No linter.
-- With the database down, some requests return 500 rather than 503.
+- Thresholds are uncalibrated placeholders.
+- `moderation-engine` has no lock file until the first `npm install`; commit it then.
+- Images of deleted posts stay in the bucket.
+- Rate limits are in memory (one API instance). No Content Security Policy, no linter.
 
 ## Next step
-Phase 4 code written: signed uploads, quarantine, worker, metadata stripping, thumbnails, picker. Not tested against real storage or PostgreSQL. Not done: attaching images to posts, deleting old quarantine objects. Uploads stay disabled.
+Run it with real services, calibrate, then Phase 6: strikes, restrictions, appeals, audit log, proper admin login.
