@@ -45,6 +45,16 @@ Clearing cookies gives a new identity, so strikes can be evaded. Mitigation: tig
 - The NSFW opt-in is a separate preference. It is a self-declaration, **not** age verification.
 - Losing the cookie means losing the ability to delete your posts. The UI will say so.
 
+### As built in Phase 2
+
+- Token: `v1.<random>.<HMAC-SHA256>`; the database holds SHA-256 of the random part.
+- Outside production the cookie is named `visitor` without `Secure`, so plain `localhost` works.
+- Rotating `IDENTITY_SECRET`: set the new value, put the old one in `IDENTITY_SECRET_PREVIOUS`, and remove it after 90 days. Cookies move over as visitors return. After a leak, do not keep the old one.
+- Rotating `IP_HASH_SECRET`: replace it. Old and new signals no longer match each other.
+- IP signals are recorded at creation and renewal, not on every request. They are purged after 30 days, on the first creation or renewal of the day, so a site with no traffic purges late.
+- IPv6 addresses are counted by /64. Defaults: 120 requests per minute and 30 new identities per hour per address. A college behind one address shares these.
+- The browser's `x-client-ip` is believed only with the correct `PROXY_SECRET`.
+
 ## 5. Threats and controls
 
 | Threat | Control |

@@ -7,10 +7,23 @@ max_body_bytes = 65536
 [database]
 max_connections = 5
 acquire_timeout_seconds = 5
+query_timeout_seconds = 10
 migrate_on_start = false
 
 [log]
 level = "info"
+
+[security]
+public_origin = ""
+requests_per_minute = 120
+max_tracked_clients = 50000
+
+[anonymous_identity]
+enabled = true
+token_expiry_days = 90
+renew_after_hours = 24
+new_identities_per_ip_per_hour = 30
+ip_signal_retention_days = 30
 
 [feeds]
 general_feed_enabled = true

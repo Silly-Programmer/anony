@@ -19,6 +19,9 @@ services:
     environment:
       APP_ENV: development
       DATABASE_URL: postgres://anon:devonly@db:5432/anon_dev
+      # Throwaway values so identities survive a restart on your machine. Never reuse them.
+      IDENTITY_SECRET: local-development-only-identity-secret
+      IP_HASH_SECRET: local-development-only-ip-hash-secret
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       db:

@@ -1,5 +1,8 @@
 [database]
 migrate_on_start = true
 
+[security]
+public_origin = "http://localhost:3000"
+
 [log]
 level = "debug"

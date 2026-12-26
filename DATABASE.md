@@ -43,6 +43,8 @@ erDiagram
 
 There is no `system_settings` table at first. Configuration lives in files and environment variables, so it is validated at startup.
 
+Built so far: `anonymous_visitors` and `ip_signals` (migration 0002). Phase 3 must change the visitor cleanup so that visitors who own content are not deleted.
+
 ## Constraints and indexes
 
 - `rating IN ('general','nsfw')`, `status IN ('pending','published','held','removed')`.

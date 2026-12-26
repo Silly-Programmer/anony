@@ -1,3 +1,4 @@
+import { IdentityCard } from "@/features/identity/IdentityCard";
 import { StatusCard } from "@/features/health/StatusCard";
 
 export default function Home() {
@@ -6,6 +7,7 @@ export default function Home() {
       <h1 className="text-3xl font-semibold tracking-tight">Anonymous</h1>
       <p className="opacity-70">No account needed. Posting arrives in a later phase.</p>
       <StatusCard />
+      <IdentityCard />
     </main>
   );
 }

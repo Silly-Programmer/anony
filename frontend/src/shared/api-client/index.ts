@@ -10,8 +10,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string, fetcher: typeof fetch = fetch): Promise<T> {
-  const response = await fetcher(`/api${path}`, { headers: { accept: "application/json" } });
+async function call<T>(path: string, init: RequestInit, fetcher: typeof fetch): Promise<T> {
+  const response = await fetcher(`/api${path}`, init);
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const error = body?.error;
@@ -19,4 +19,13 @@ export async function apiGet<T>(path: string, fetcher: typeof fetch = fetch): Pr
   }
   if (body === null) throw new ApiError(response.status, "bad_response", "Invalid server response.");
   return body as T;
+}
+
+export function apiGet<T>(path: string, fetcher: typeof fetch = fetch): Promise<T> {
+  return call<T>(path, { headers: { accept: "application/json" } }, fetcher);
+}
+
+/** Writes carry a custom header the API requires as protection against forged cross-site requests. */
+export function apiSend<T>(method: "POST" | "DELETE", path: string, fetcher: typeof fetch = fetch): Promise<T> {
+  return call<T>(path, { method, headers: { accept: "application/json", "x-anon-request": "1" } }, fetcher);
 }

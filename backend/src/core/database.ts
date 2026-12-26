@@ -4,12 +4,18 @@ import pg from "pg";
 const MIGRATIONS = new URL("../../migrations/", import.meta.url);
 
 /** Connects on first use, so the API can start while the database is down or asleep. */
-export function createPool(url: string, config: { max_connections: number; acquire_timeout_seconds: number }): pg.Pool {
+export function createPool(url: string, config: {
+  max_connections: number;
+  acquire_timeout_seconds: number;
+  query_timeout_seconds: number;
+}): pg.Pool {
   const pool = new pg.Pool({
     connectionString: url,
     max: config.max_connections,
     connectionTimeoutMillis: config.acquire_timeout_seconds * 1000,
     idleTimeoutMillis: 60_000,
+    // Enforced by the client: pooled Neon connections refuse a statement_timeout startup setting.
+    query_timeout: config.query_timeout_seconds * 1000,
   });
   // Without a listener, a dropped idle connection would crash the process.
   pool.on("error", (error) => console.warn("idle database connection lost:", error.message));

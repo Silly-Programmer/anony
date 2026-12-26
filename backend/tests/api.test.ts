@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildApp, loadSettings } from "../src/app.ts";
 import { createPool, migrate } from "../src/core/database.ts";
+import { loadSecurity } from "../src/core/security.ts";
+import { loadIdentitySecrets } from "../src/features/anonymous_identity/index.ts";
 
 /** Nothing listens on port 1, so this simulates a database outage. */
 const DOWN = "postgres://nobody:nothing@127.0.0.1:1/none";
@@ -9,7 +11,10 @@ const DOWN = "postgres://nobody:nothing@127.0.0.1:1/none";
 async function send(url: string, method: "GET" | "POST", path: string, body?: string) {
   const settings = loadSettings("testing", { APP__LOG__LEVEL: "silent", APP__SERVER__MAX_BODY_BYTES: "16" });
   const pool = createPool(url, settings.database);
-  const app = buildApp(settings, pool);
+  const app = buildApp(settings, pool, {
+    security: loadSecurity(settings.security, "testing", {}),
+    identity: loadIdentitySecrets("testing", {}),
+  });
   const headers = body ? { "content-type": "text/plain" } : {};
   const response = await app.inject({ method, url: path, headers, payload: body });
   await app.close();

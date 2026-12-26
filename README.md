@@ -1,6 +1,6 @@
 # Anonymous
 
-A social network without accounts. Phase 1: foundation only; there is no posting yet.
+A social network without accounts. Phases 1 and 2: foundation and anonymous identity; there is no posting yet.
 
 ## Run it
 
@@ -25,6 +25,19 @@ cd backend && npm ci && npm run typecheck && npm test   # database test is skipp
 TEST_DATABASE_URL=postgres://anon:devonly@127.0.0.1:5432/anon_dev npm test
 cd ../frontend && npm ci && npm test && npm run typecheck && npm run build
 ```
+
+## Try the identity system
+
+With the API and site running, open http://localhost:3000 (not `127.0.0.1`, which the API refuses for writes). Or use curl:
+
+```bash
+H='-H origin:http://localhost:3000 -H x-anon-request:1'
+curl -c jar -X POST $H localhost:8080/api/v1/identity    # create
+curl -b jar localhost:8080/api/v1/identity               # recognised
+curl -b jar -X DELETE $H localhost:8080/api/v1/identity  # forget
+```
+
+Without `IDENTITY_SECRET` and `IP_HASH_SECRET`, development uses temporary ones, so identities reset on every restart. To keep them, put both in `backend/.env`.
 
 ## Where things are
 

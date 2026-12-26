@@ -23,6 +23,7 @@ export const serverSchema = z.strictObject({
 export const databaseSchema = z.strictObject({
   max_connections: z.number().int().positive(),
   acquire_timeout_seconds: z.number().int().positive(),
+  query_timeout_seconds: z.number().int().positive(),
   migrate_on_start: z.boolean(),
 });
 
