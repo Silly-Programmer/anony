@@ -1,0 +1,5 @@
+[database]
+migrate_on_start = true
+
+[log]
+level = "debug"

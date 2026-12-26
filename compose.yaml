@@ -1,0 +1,27 @@
+# Local development only. The password below protects a throwaway local database.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: anon
+      POSTGRES_PASSWORD: devonly
+      POSTGRES_DB: anon_dev
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anon -d anon_dev"]
+      interval: 3s
+      retries: 20
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgres://anon:devonly@db:5432/anon_dev
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  pgdata:

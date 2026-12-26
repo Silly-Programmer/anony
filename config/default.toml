@@ -1,0 +1,20 @@
+[server]
+host = "0.0.0.0"
+port = 8080
+request_timeout_seconds = 15
+max_body_bytes = 65536
+
+[database]
+max_connections = 5
+acquire_timeout_seconds = 5
+migrate_on_start = false
+
+[log]
+level = "info"
+
+[feeds]
+general_feed_enabled = true
+nsfw_feed_enabled = false
+
+[uploads]
+enabled = false
