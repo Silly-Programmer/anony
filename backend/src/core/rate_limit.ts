@@ -1,3 +1,5 @@
+import { AppError } from "./errors.ts";
+
 /**
  * Fixed-window counter kept in memory. Good for one API instance only (ARCHITECTURE.md, section 7).
  * Memory is bounded: when full of live entries, unknown keys are refused rather than let through.
@@ -39,4 +41,12 @@ export function createRateLimiter(options: {
       return 0;
     },
   };
+}
+
+/** Counts one attempt and throws 429 when the limit is used up. */
+export function enforce(limiter: RateLimiter, key: string, reply: { header(name: string, value: number): unknown }): void {
+  const wait = limiter.hit(key);
+  if (wait === 0) return;
+  reply.header("retry-after", wait);
+  throw new AppError(429, "rate_limited", "You are doing that too often. Please wait and try again.");
 }

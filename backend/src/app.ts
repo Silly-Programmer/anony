@@ -6,7 +6,12 @@ import { databaseSchema, loadRaw, logSchema, serverSchema, type Environment } fr
 import { createServer } from "./core/http.ts";
 import { registerSecurity, securitySchema, type SecurityOptions } from "./core/security.ts";
 import { createIdentity, identityRoutes, identitySchema, type IdentitySecrets } from "./features/anonymous_identity/index.ts";
+import { commentRoutes, commentsSchema } from "./features/comments/index.ts";
 import { feedsSchema, validateFeeds } from "./features/feeds/config.ts";
+import { feedRoutes } from "./features/feeds/routes.ts";
+import { postRoutes, postsSchema } from "./features/posts/index.ts";
+import { reactionRoutes, reactionsSchema } from "./features/reactions/index.ts";
+import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
 import { healthRoutes } from "./features/health/index.ts";
 import { uploadsSchema, validateUploads } from "./features/uploads/config.ts";
 
@@ -17,6 +22,10 @@ const settingsSchema = z.strictObject({
   security: securitySchema,
   anonymous_identity: identitySchema,
   feeds: feedsSchema,
+  posts: postsSchema,
+  comments: commentsSchema,
+  reactions: reactionsSchema,
+  reports: reportsSchema,
   uploads: uploadsSchema,
 });
 
@@ -36,6 +45,7 @@ export function loadSettings(environment: Environment, vars: NodeJS.ProcessEnv):
 export interface AppSecrets {
   security: SecurityOptions;
   identity: IdentitySecrets;
+  adminToken?: string;
 }
 
 export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets) {
@@ -51,6 +61,17 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets) {
       max_tracked_clients: settings.security.max_tracked_clients,
     });
     identityRoutes(app, identity);
+
+    // Social features need an identity, so they live inside this block. Each has its own switch.
+    const shared = { pool, identity, max_tracked_clients: settings.security.max_tracked_clients };
+    const { posts, comments, reactions, reports, feeds } = settings;
+    if (posts.enabled) {
+      postRoutes(app, { ...shared, settings: posts });
+      if (feeds.general_feed_enabled) feedRoutes(app, { pool, identity, posts, comments });
+      if (comments.enabled) commentRoutes(app, { ...shared, settings: comments });
+      if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions });
+      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, adminToken: secrets.adminToken });
+    }
   }
   return app;
 }

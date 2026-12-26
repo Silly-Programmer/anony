@@ -43,7 +43,7 @@ erDiagram
 
 There is no `system_settings` table at first. Configuration lives in files and environment variables, so it is validated at startup.
 
-Built so far: `anonymous_visitors` and `ip_signals` (migration 0002). Phase 3 must change the visitor cleanup so that visitors who own content are not deleted.
+Built so far: `anonymous_visitors` and `ip_signals` (migration 0002). Migration 0003 adds `posts`, `comments`, `post_likes`, `comment_likes` and `reports`. When an old visitor is purged, their content stays with an empty author.
 
 ## Constraints and indexes
 

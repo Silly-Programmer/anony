@@ -29,5 +29,27 @@ ip_signal_retention_days = 30
 general_feed_enabled = true
 nsfw_feed_enabled = false
 
+[posts]
+enabled = true
+max_text_length = 5000
+per_10_minutes = 5
+page_size = 20
+popular_window_hours = 48
+
+[comments]
+enabled = true
+max_text_length = 2000
+max_depth = 3
+max_per_post = 500
+per_10_minutes = 20
+
+[reactions]
+enabled = true
+per_minute = 60
+
+[reports]
+enabled = true
+per_hour = 10
+
 [uploads]
 enabled = false

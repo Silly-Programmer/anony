@@ -50,7 +50,7 @@ export async function expire(pool: Pool, hash: Buffer): Promise<void> {
   await pool.query("UPDATE anonymous_visitors SET expires_at = now() WHERE token_hash = $1", [hash]);
 }
 
-/** Phase 3 must keep visitors that still own content. */
+/** Content outlives its author: the author column becomes NULL (migration 0003). */
 export async function purge(pool: Pool, signalDays: number): Promise<void> {
   await pool.query("DELETE FROM ip_signals WHERE seen_on < current_date - $1::int", [signalDays]);
   await pool.query("DELETE FROM anonymous_visitors WHERE expires_at < now() - interval '30 days'");

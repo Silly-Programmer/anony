@@ -1,0 +1,5 @@
+// The only public interface of this feature.
+export { commentsSchema, type CommentsSettings } from "./config.ts";
+export { countLikes, forModeration, remove, thread } from "./repository.ts";
+export { commentRoutes } from "./routes.ts";
+export { commentView } from "./service.ts";

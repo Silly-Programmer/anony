@@ -25,10 +25,10 @@ export function StatusCard() {
   useEffect(check, [check]);
 
   return (
-    <section className="rounded-2xl border border-black/10 p-5 dark:border-white/15">
+    <section className="rounded-(--radius) border border-line bg-surface p-4">
       <p role="status">{labels[state]}</p>
       {state === "unavailable" && (
-        <button onClick={check} className="mt-3 rounded-full border px-4 py-1.5 text-sm">
+        <button onClick={check} className="button-quiet mt-3">
           Try again
         </button>
       )}

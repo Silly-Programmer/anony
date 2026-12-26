@@ -55,6 +55,10 @@ Clearing cookies gives a new identity, so strikes can be evaded. Mitigation: tig
 - IPv6 addresses are counted by /64. Defaults: 120 requests per minute and 30 new identities per hour per address. A college behind one address shares these.
 - The browser's `x-client-ip` is believed only with the correct `PROXY_SECRET`.
 
+### Phase 3 admin access (temporary)
+
+One `ADMIN_TOKEN` in the environment. No accounts, TOTP or audit table yet; decisions appear in the logs. Use a long random value over HTTPS only, and replace this in Phase 6. Removed and deleted content stays in the database; no purge exists yet.
+
 ## 5. Threats and controls
 
 | Threat | Control |

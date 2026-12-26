@@ -8,7 +8,7 @@ interface Identity {
   expires_at: string | null;
 }
 
-const button = "mt-3 rounded-full border px-4 py-1.5 text-sm disabled:opacity-50";
+const button = "button-quiet mt-3";
 
 export function IdentityCard() {
   const [identity, setIdentity] = useState<Identity | null>(null);
@@ -31,7 +31,7 @@ export function IdentityCard() {
   }, []);
 
   return (
-    <section className="rounded-2xl border border-black/10 p-5 dark:border-white/15">
+    <section className="rounded-(--radius) border border-line bg-surface p-4">
       <h2 className="font-medium">Your anonymous identity</h2>
       {identity && (
         <p role="status" className="mt-1 text-sm opacity-70">

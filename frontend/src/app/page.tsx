@@ -1,13 +1,14 @@
-import { IdentityCard } from "@/features/identity/IdentityCard";
-import { StatusCard } from "@/features/health/StatusCard";
+"use client";
 
-export default function Home() {
-  return (
-    <main className="mx-auto max-w-xl space-y-6 px-4 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">Anonymous</h1>
-      <p className="opacity-70">No account needed. Posting arrives in a later phase.</p>
-      <StatusCard />
-      <IdentityCard />
-    </main>
-  );
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { Feed } from "@/features/posts/Feed";
+
+function Home() {
+  // "Write a post" in the sidebar links to /?write to focus the composer.
+  return <Feed sort="latest" write={useSearchParams().has("write")} />;
+}
+
+export default function Page() {
+  return <Suspense><Home /></Suspense>;
 }

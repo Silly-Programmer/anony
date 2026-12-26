@@ -1,0 +1,48 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { Pool, PoolClient } from "pg";
+import { transaction } from "../../core/database.ts";
+import { idParam, notFound } from "../../core/input.ts";
+import { createRateLimiter, enforce } from "../../core/rate_limit.ts";
+import type { Identity } from "../anonymous_identity/index.ts";
+import * as comments from "../comments/index.ts";
+import * as posts from "../posts/index.ts";
+import type { ReactionsSettings } from "./config.ts";
+import * as repository from "./repository.ts";
+
+export function reactionRoutes(
+  app: FastifyInstance,
+  deps: { pool: Pool; identity: Identity; settings: ReactionsSettings; max_tracked_clients: number },
+): void {
+  const { pool, identity, settings } = deps;
+  const limiter = createRateLimiter({ limit: settings.per_minute, window_seconds: 60, max_keys: deps.max_tracked_clients });
+
+  // Throws (and so rolls the like back) unless the target and its post are visible.
+  async function apply(client: PoolClient, target: repository.Target, id: string, change: number): Promise<void> {
+    if (target === "post") {
+      if (!(await posts.count(client, "general", id, "like_count", change))) throw notFound();
+      return;
+    }
+    const postId = await comments.countLikes(client, id, change);
+    if (!postId || !(await posts.find(client, "general", postId))) throw notFound();
+  }
+
+  async function handle(target: repository.Target, liked: boolean, request: FastifyRequest, reply: FastifyReply) {
+    const id = idParam(request.params);
+    const visitor = await identity.ensure(request, reply);
+    enforce(limiter, visitor.id, reply);
+    await transaction(pool, async (client) => {
+      // The like row has a foreign key, so an unknown id is rejected here first.
+      const change = await repository.setLike(client, target, id, visitor.id, liked).catch((error) => {
+        throw error.code === "23503" ? notFound() : error;
+      });
+      await apply(client, target, id, change);
+    });
+    return { liked };
+  }
+
+  for (const target of ["post", "comment"] as const) {
+    const path = `/api/v1/${target}s/:id/like`;
+    app.put(path, (request, reply) => handle(target, true, request, reply));
+    app.delete(path, (request, reply) => handle(target, false, request, reply));
+  }
+}

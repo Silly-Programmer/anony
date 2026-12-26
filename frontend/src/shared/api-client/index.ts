@@ -26,6 +26,16 @@ export function apiGet<T>(path: string, fetcher: typeof fetch = fetch): Promise<
 }
 
 /** Writes carry a custom header the API requires as protection against forged cross-site requests. */
-export function apiSend<T>(method: "POST" | "DELETE", path: string, fetcher: typeof fetch = fetch): Promise<T> {
-  return call<T>(path, { method, headers: { accept: "application/json", "x-anon-request": "1" } }, fetcher);
+export function apiSend<T>(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+  fetcher: typeof fetch = fetch,
+): Promise<T> {
+  const headers: Record<string, string> = { accept: "application/json", "x-anon-request": "1" };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  return call<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, fetcher);
 }
+
+export const errorText = (error: unknown) =>
+  error instanceof ApiError ? error.message : "The server is not reachable right now.";

@@ -1,6 +1,6 @@
 # Anonymous
 
-A social network without accounts. Phases 1 and 2: foundation and anonymous identity; there is no posting yet.
+A social network without accounts. Phases 1 to 3: text posts, replies, likes, reports and admin removal. No images yet.
 
 ## Run it
 
@@ -38,6 +38,23 @@ curl -b jar -X DELETE $H localhost:8080/api/v1/identity  # forget
 ```
 
 Without `IDENTITY_SECRET` and `IP_HASH_SECRET`, development uses temporary ones, so identities reset on every restart. To keep them, put both in `backend/.env`.
+
+## Change the look
+
+Edit `frontend/src/theme/theme.ts`: name, light and dark colours, font, corner radius, widths, text sizes and default mode. Menu entries are in `features/navigation/Sidebar.tsx`.
+
+## Handle reports
+
+Set `ADMIN_TOKEN` (32+ characters; `compose.yaml` has a local one), then:
+
+```bash
+curl -H 'authorization: Bearer local-development-only-admin-token' localhost:8080/api/v1/admin/reports
+curl -H 'authorization: Bearer local-development-only-admin-token' \
+  -H origin:http://localhost:3000 -H x-anon-request:1 -H content-type:application/json \
+  -d '{"target_type":"post","target_id":"<id>","action":"remove"}' localhost:8080/api/v1/admin/decisions
+```
+
+`action` is `remove` or `dismiss`.
 
 ## Where things are
 

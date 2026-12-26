@@ -45,3 +45,21 @@ export async function migrate(url: string): Promise<void> {
     await client.end();
   }
 }
+
+/** Runs work on one connection, committing only if all of it succeeds. */
+export async function transaction<T>(pool: pg.Pool, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  let broken = false;
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => (broken = true));
+    throw error;
+  } finally {
+    // A connection that could not roll back is thrown away, not reused.
+    client.release(broken);
+  }
+}

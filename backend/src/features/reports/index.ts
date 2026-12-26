@@ -1,0 +1,3 @@
+// The only public interface of this feature.
+export { reportsSchema } from "./config.ts";
+export { reportRoutes } from "./routes.ts";

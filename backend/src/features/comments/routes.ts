@@ -1,0 +1,58 @@
+import type { FastifyInstance } from "fastify";
+import type { Pool } from "pg";
+import { z } from "zod";
+import { transaction } from "../../core/database.ts";
+import { AppError } from "../../core/errors.ts";
+import { idParam, notFound, parse, textSchema } from "../../core/input.ts";
+import { createRateLimiter, enforce } from "../../core/rate_limit.ts";
+import type { Identity } from "../anonymous_identity/index.ts";
+import * as posts from "../posts/index.ts";
+import type { CommentsSettings } from "./config.ts";
+import * as repository from "./repository.ts";
+import { commentView } from "./service.ts";
+
+export function commentRoutes(
+  app: FastifyInstance,
+  deps: { pool: Pool; identity: Identity; settings: CommentsSettings; max_tracked_clients: number },
+): void {
+  const { pool, identity, settings } = deps;
+  const limiter = createRateLimiter({ limit: settings.per_10_minutes, window_seconds: 600, max_keys: deps.max_tracked_clients });
+  const input = z.strictObject({ body: textSchema(settings.max_text_length), parent_id: z.uuid().optional() });
+
+  app.post("/api/v1/posts/:id/comments", async (request, reply) => {
+    const postId = idParam(request.params);
+    const { body, parent_id } = parse(input, request.body);
+    const visitor = await identity.ensure(request, reply);
+    enforce(limiter, visitor.id, reply);
+
+    const row = await transaction(pool, async (client) => {
+      // Updating the post first locks it, so the checks below cannot race.
+      if (!(await posts.count(client, "general", postId, "reply_count", 1))) throw notFound();
+      let depth = 0;
+      if (parent_id) {
+        const parent = await repository.depthOf(client, postId, parent_id);
+        if (parent === null) throw notFound();
+        depth = parent + 1;
+      }
+      if (depth > settings.max_depth) throw new AppError(400, "bad_request", "Replies cannot be nested any deeper.");
+      if ((await repository.total(client, postId)) >= settings.max_per_post) {
+        throw new AppError(409, "thread_full", "This thread is full.");
+      }
+      return repository.insert(client, { postId, parentId: parent_id ?? null, depth, authorId: visitor.id, body });
+    });
+    reply.code(201);
+    return commentView(row, visitor, new Set());
+  });
+
+  app.delete("/api/v1/comments/:id", async (request, reply) => {
+    const id = idParam(request.params);
+    const visitor = await identity.identify(request, reply);
+    if (!visitor) throw notFound();
+    await transaction(pool, async (client) => {
+      const postId = await repository.softDelete(client, id, visitor.id);
+      if (!postId) throw notFound();
+      await posts.count(client, "general", postId, "reply_count", -1);
+    });
+    return { deleted: true };
+  });
+}
