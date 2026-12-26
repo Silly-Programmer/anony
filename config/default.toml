@@ -53,3 +53,5 @@ per_hour = 10
 
 [uploads]
 enabled = false
+max_file_size_mb = 10
+per_hour = 10

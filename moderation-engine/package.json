@@ -1,0 +1,3 @@
+{ "name": "moderation-engine", "private": true, "type": "module", "engines": { "node": ">=22.18" },
+  "scripts": { "start": "node --env-file-if-exists=.env src/main.ts" },
+  "dependencies": { "sharp": "0.35.5" } }

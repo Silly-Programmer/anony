@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Thread, type Comment } from "@/features/comments/Thread";
+import { Icon } from "@/shared/ui/Icon";
 import { apiGet, errorText } from "@/shared/api-client";
 import { PostItem } from "./PostItem";
 import type { Post } from "./types";
@@ -35,16 +36,18 @@ export function PostPage() {
 
   return (
     <>
-      <Link href="/" className="action">Back to Home</Link>
+      <Link href="/" className="action -ml-2"><Icon name="back" />Back to Home</Link>
       {problem && <p role="alert" className="py-4 text-danger">{problem}</p>}
       {!detail && !problem && <p role="status" className="py-4 text-muted">Loading…</p>}
       {detail && detail.post.id === id && (
-        <>
-          <PostItem post={detail.post} full onDeleted={() => router.push("/")} />
+        <div className="mt-3 grid gap-3">
+          <div className="min-w-0"><PostItem post={detail.post} full onDeleted={() => router.push("/")} /></div>
+          <div>
           {detail.replies_enabled && (
             <Thread postId={id} comments={detail.comments} maxLength={detail.max_text_length} maxDepth={detail.max_depth} onChange={load} />
           )}
-        </>
+          </div>
+        </div>
       )}
     </>
   );

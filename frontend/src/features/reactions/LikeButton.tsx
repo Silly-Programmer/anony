@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Icon } from "@/shared/ui/Icon";
 import { apiSend, errorText } from "@/shared/api-client";
 
 export function LikeButton(props: { target: "posts" | "comments"; id: string; liked: boolean; count: number }) {
@@ -22,8 +23,8 @@ export function LikeButton(props: { target: "posts" | "comments"; id: string; li
 
   return (
     <>
-      <button onClick={toggle} disabled={busy} aria-pressed={state.liked} className="action aria-pressed:font-bold aria-pressed:text-accent">
-        {state.liked ? "Liked" : "Like"} {state.count}
+      <button onClick={toggle} disabled={busy} aria-pressed={state.liked} className="action aria-pressed:text-accent" aria-label={`Like: ${state.count}`}>
+        <Icon name="like" filled={state.liked} />{state.count}
       </button>
       {problem && <span role="alert" className="text-sm text-danger">{problem}</span>}
     </>

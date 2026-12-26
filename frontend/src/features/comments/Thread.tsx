@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { LikeButton } from "@/features/reactions/LikeButton";
 import { ReportButton } from "@/features/reports/ReportButton";
+import { ConfirmDelete } from "@/shared/ui/ConfirmDelete";
 import { apiSend, errorText } from "@/shared/api-client";
 import { Composer } from "@/shared/ui/Composer";
 import { timeAgo } from "@/shared/ui/time";
@@ -37,8 +38,9 @@ export function Thread(props: Props) {
 
 function Reply(props: Props & { label: string; parentId?: string; done?: () => void }) {
   return (
-    <div className="mt-3">
+    <div className="my-3">
       <Composer
+        compact
         label={props.label}
         action="Reply"
         maxLength={props.maxLength}
@@ -62,9 +64,9 @@ function Item(props: Props & { comment: Comment }) {
   const { comment } = props;
   const [replying, setReplying] = useState(false);
   const [problem, setProblem] = useState("");
+  const [confirming, setConfirming] = useState(false);
 
   async function remove() {
-    if (!window.confirm("Delete this reply?")) return;
     try {
       await apiSend("DELETE", `/v1/comments/${comment.id}`);
       await props.onChange();
@@ -74,7 +76,7 @@ function Item(props: Props & { comment: Comment }) {
   }
 
   return (
-    <div className={comment.depth > 0 ? "ml-2 border-l-2 border-line pl-3" : "border-b border-line"}>
+    <div className={comment.depth > 0 ? "ml-2 border-l-2 border-line pl-3" : "card mb-3"}>
       <div className="py-3">
         <p className="text-sm text-muted">
           {timeAgo(comment.created_at)}
@@ -85,17 +87,18 @@ function Item(props: Props & { comment: Comment }) {
         ) : (
           <>
             <p className="whitespace-pre-wrap break-words">{comment.body}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-5">
+            <div className="-ml-2 mt-1 flex flex-wrap items-center gap-4">
               <LikeButton target="comments" id={comment.id} liked={comment.liked} count={comment.like_count} />
               {comment.depth < props.maxDepth && (
                 <button onClick={() => setReplying(!replying)} className="action">{replying ? "Cancel" : "Reply"}</button>
               )}
-              {comment.mine ? <button onClick={remove} className="action">Delete</button> : <ReportButton type="comment" id={comment.id} />}
+              {comment.mine ? <button onClick={() => setConfirming(true)} className="action">Delete</button> : <ReportButton type="comment" id={comment.id} />}
             </div>
           </>
         )}
         {replying && <Reply {...props} label="Reply to this" parentId={comment.id} done={() => setReplying(false)} />}
-        {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
+        {confirming && <ConfirmDelete what="reply" onConfirm={remove} onClose={() => setConfirming(false)} />}
+      {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
       </div>
       <List {...props} parent={comment.id} />
     </div>

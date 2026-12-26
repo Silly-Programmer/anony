@@ -1,21 +1,23 @@
 // The one file to edit to change how the site looks. Components use these through CSS variables.
 export const theme = {
-  appName: "Anonymous",
+  appName: "Chalk",
   /** Used until the visitor picks one in Settings: "system", "light" or "dark". */
-  defaultMode: "system",
+  defaultMode: "light",
   colors: {
     light: {
-      bg: "#f2f4f3", surface: "#ffffff", text: "#182220", muted: "#57655f",
-      line: "#d8dedb", accent: "#0b6b58", accentText: "#ffffff", danger: "#a8321f",
+      bg: "#ffffff", surface: "#f7f7f5", text: "#111827", muted: "#4b5563",
+      line: "#e5e5e2", accent: "#95002a", accentText: "#ffffff", danger: "#ba1a1a", tag: "#006a62",
     },
     dark: {
-      bg: "#131a1c", surface: "#1b2427", text: "#e6edeb", muted: "#94a5a1",
-      line: "#2d3a3d", accent: "#6fd3b8", accentText: "#0c211c", danger: "#ff9b85",
+      bg: "#101114", surface: "#1a1c20", text: "#f4f4f0", muted: "#a5abb5",
+      line: "#2b2e34", accent: "#ffb2b7", accentText: "#40000d", danger: "#ffb4ab", tag: "#6fd8cb",
     },
   },
-  font: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  radius: "10px",
-  sidebarWidth: "15rem",
-  contentWidth: "40rem",
+  font: 'var(--font-body), system-ui, sans-serif',
+  radius: "14px",
+  sidebarWidth: "clamp(15rem, 18vw, 20rem)",
+  railWidth: "clamp(16rem, 24vw, 26rem)",
+  /** Space at the sides of each column; grows with the screen. */
+  gutter: "clamp(1rem, 2.5vw, 2.5rem)",
   textSize: { normal: "16px", large: "18px" },
 } as const;

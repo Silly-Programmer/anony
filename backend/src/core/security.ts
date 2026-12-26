@@ -18,6 +18,7 @@ export const securitySchema = z.strictObject({
 export type SecuritySettings = z.infer<typeof securitySchema>;
 
 export interface SecurityOptions extends SecuritySettings {
+  allow_lan?: boolean;
   /** Shared with the Pages Function. Empty means "no proxy" (local development). */
   proxy_secret: string;
   /** Production: refuse anything that skipped the proxy. */
@@ -37,7 +38,7 @@ export function loadSecurity(
   const origin = settings.public_origin && new URL(settings.public_origin).origin;
   if (!origin) throw new Error("security.public_origin must be set (APP__SECURITY__PUBLIC_ORIGIN)");
   if (production && !origin.startsWith("https://")) throw new Error("security.public_origin must use https");
-  return { ...settings, public_origin: origin, proxy_secret: secret, require_proxy: production };
+  return { ...settings, public_origin: origin, proxy_secret: secret, require_proxy: production, allow_lan: environment === "development" };
 }
 
 declare module "fastify" {
@@ -52,6 +53,16 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
 function fromProxy(request: FastifyRequest, secret: string): boolean {
   const given = request.headers["x-proxy-secret"];
   return secret !== "" && typeof given === "string" && timingSafeEqual(digest(given), digest(secret));
+}
+
+const PRIVATE_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+
+/** The website's own origin; in development also private-network addresses on the same port. */
+function allowedOrigin(origin: string | undefined, options: SecurityOptions): boolean {
+  if (origin === options.public_origin) return true;
+  if (!options.allow_lan || !origin || !URL.canParse(origin)) return false;
+  const { protocol, hostname, port } = new URL(origin);
+  return protocol === "http:" && port === new URL(options.public_origin).port && isIP(hostname) === 4 && PRIVATE_IP.test(hostname);
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -86,7 +97,7 @@ export function registerSecurity(app: FastifyInstance, options: SecurityOptions)
     // Cross-site request forgery: another site cannot fake Origin, and cannot add
     // a custom header without a CORS permission that we never give.
     if (!SAFE_METHODS.has(request.method) && !request.is404) {
-      if (request.headers.origin !== options.public_origin || request.headers["x-anon-request"] !== "1") {
+      if (!allowedOrigin(request.headers.origin, options) || request.headers["x-anon-request"] !== "1") {
         throw new AppError(403, "forbidden", "This request is not allowed.");
       }
     }

@@ -12,6 +12,8 @@ import { feedRoutes } from "./features/feeds/routes.ts";
 import { postRoutes, postsSchema } from "./features/posts/index.ts";
 import { reactionRoutes, reactionsSchema } from "./features/reactions/index.ts";
 import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
+import { createS3Storage } from "./core/storage.ts";
+import { uploadRoutes } from "./features/uploads/routes.ts";
 import { healthRoutes } from "./features/health/index.ts";
 import { uploadsSchema, validateUploads } from "./features/uploads/config.ts";
 
@@ -61,6 +63,24 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets) {
       max_tracked_clients: settings.security.max_tracked_clients,
     });
     identityRoutes(app, identity);
+
+    if (settings.uploads.enabled) {
+      const need = (name: string) => {
+        const value = process.env[name];
+        if (!value) throw new Error(`${name} must be set when uploads are enabled`);
+        return value;
+      };
+      const workerToken = need("WORKER_TOKEN");
+      if (workerToken.length < 32) throw new Error("WORKER_TOKEN must be at least 32 characters");
+      const storage = createS3Storage({
+        bucketUrl: need("S3_BUCKET_URL"), region: need("S3_REGION"),
+        accessKeyId: need("S3_ACCESS_KEY_ID"), secretAccessKey: need("S3_SECRET_ACCESS_KEY"),
+      });
+      uploadRoutes(app, {
+        pool, identity, storage, workerToken, maxBytes: settings.uploads.max_file_size_mb * 1024 * 1024,
+        perHour: settings.uploads.per_hour, maxClients: settings.security.max_tracked_clients,
+      });
+    }
 
     // Social features need an identity, so they live inside this block. Each has its own switch.
     const shared = { pool, identity, max_tracked_clients: settings.security.max_tracked_clients };

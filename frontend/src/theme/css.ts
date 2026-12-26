@@ -5,7 +5,7 @@ const colors = (mode: "light" | "dark") =>
   Object.entries(theme.colors[mode]).map(([name, value]) => `--${kebab(name)}:${value};`).join("") + `color-scheme:${mode};`;
 
 export const themeCss = `
-:root{${colors("light")}--font:${theme.font};--radius:${theme.radius};--sidebar:${theme.sidebarWidth};--content:${theme.contentWidth};font-size:${theme.textSize.normal}}
+:root{${colors("light")}--font:${theme.font};--radius:${theme.radius};--sidebar:${theme.sidebarWidth};--rail:${theme.railWidth};--gutter:${theme.gutter};font-size:${theme.textSize.normal}}
 :root[data-theme="dark"]{${colors("dark")}}
 @media (prefers-color-scheme:dark){:root:not([data-theme]){${colors("dark")}}}
 :root[data-text="large"]{font-size:${theme.textSize.large}}`;
