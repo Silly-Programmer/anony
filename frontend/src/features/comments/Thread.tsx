@@ -32,15 +32,6 @@ interface Props {
 }
 
 export function Thread(props: Props) {
-  // A like on any comment in this thread refetches, keeping liked/like_count in sync.
-  useEffect(() => {
-    const onLike = (event: Event) => {
-      const detail = (event as CustomEvent<{ target: string; id: string }>).detail;
-      if (detail.target === "comments") void props.onChange();
-    };
-    window.addEventListener("like-changed", onLike);
-    return () => window.removeEventListener("like-changed", onLike);
-  }, [props.onChange]);
   // "Continue this thread" shows one reply and what is under it, starting again at the left edge.
   const [focus, setFocus] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>("oldest");

@@ -6,6 +6,7 @@ import { createRateLimiter, enforce } from "../../core/rate_limit.ts";
 import type { Identity } from "../anonymous_identity/index.ts";
 import * as comments from "../comments/index.ts";
 import * as posts from "../posts/index.ts";
+import { liveLikes } from "./live.ts";
 import type { ReactionsSettings } from "./config.ts";
 import * as repository from "./repository.ts";
 
@@ -15,6 +16,8 @@ export function reactionRoutes(
 ): void {
   const { pool, identity, settings } = deps;
   const limiter = createRateLimiter({ limit: settings.per_minute, window_seconds: 60, max_keys: deps.max_tracked_clients });
+
+  const publish = liveLikes(app);
 
   // Throws (and so rolls the like back) unless the target and its post are visible.
   async function apply(client: PoolClient, ratings: posts.Rating[], target: repository.Target, id: string, change: number): Promise<void> {
@@ -30,14 +33,17 @@ export function reactionRoutes(
     const id = idParam(request.params);
     const visitor = await identity.ensure(request, reply);
     enforce(limiter, visitor.id, reply);
-    await transaction(pool, async (client) => {
+    const count = await transaction(pool, async (client) => {
       // The like row has a foreign key, so an unknown id is rejected here first.
       const change = await repository.setLike(client, target, id, visitor.id, liked).catch((error) => {
         throw error.code === "23503" ? notFound() : error;
       });
       await apply(client, posts.allowedRatings(request, deps.nsfwEnabled), target, id, change);
+      return target === "post" ? posts.likeCount(client, id) : comments.likeCount(client, id);
     });
-    return { liked };
+    // Sent only after the change is saved.
+    publish(`${target}s`, id, count);
+    return { liked, count };
   }
 
   for (const target of ["post", "comment"] as const) {

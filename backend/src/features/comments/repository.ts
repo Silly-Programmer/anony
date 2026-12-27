@@ -117,3 +117,8 @@ export async function under(client: PoolClient, postIds: string[]): Promise<Arra
   );
   return result.rows;
 }
+
+export async function likeCount(client: PoolClient, id: string): Promise<number> {
+  const result = await client.query("SELECT like_count FROM comments WHERE id = $1", [id]);
+  return result.rows[0]?.like_count ?? 0;
+}

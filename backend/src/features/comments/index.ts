@@ -5,3 +5,4 @@ export { commentRoutes } from "./routes.ts";
 export { commentView } from "./service.ts";
 export { restore, under } from "./repository.ts";
 export { hide, unhide } from "./repository.ts";
+export { likeCount } from "./repository.ts";

@@ -60,10 +60,13 @@ export function PostPage() {
       const { target, id: postId, liked, count } = (event as CustomEvent<{
         target: "posts" | "comments"; id: string; liked: boolean; count: number;
       }>).detail;
-      if (target !== "posts" || postId !== id) return;
-      setDetail((current) =>
-        current ? { ...current, post: { ...current.post, liked, like_count: Math.max(0, count) } } : current,
-      );
+      // Keep the post or reply up to date without fetching the thread again.
+      setDetail((current) => {
+        if (!current) return current;
+        const patch = { liked, like_count: Math.max(0, count) };
+        if (target === "comments") return { ...current, comments: current.comments.map((c) => (c.id === postId ? { ...c, ...patch } : c)) };
+        return postId === id ? { ...current, post: { ...current.post, ...patch } } : current;
+      });
     };
     window.addEventListener("like-changed", onLike);
     return () => window.removeEventListener("like-changed", onLike);

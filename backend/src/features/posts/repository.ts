@@ -174,3 +174,8 @@ export async function hide(client: PoolClient, id: string): Promise<void> {
 export async function unhide(client: PoolClient, id: string, status: Status): Promise<void> {
   await client.query("UPDATE posts SET status = $2 WHERE id = $1 AND status = 'held'", [id, status]);
 }
+
+export async function likeCount(client: PoolClient, id: string): Promise<number> {
+  const result = await client.query("SELECT like_count FROM posts WHERE id = $1", [id]);
+  return result.rows[0]?.like_count ?? 0;
+}
