@@ -3,3 +3,7 @@ level = "info"
 
 [feeds]
 nsfw_feed_enabled = true
+
+[uploads]
+enabled = true
+allow_in_production = true
