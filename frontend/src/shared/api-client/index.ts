@@ -2,11 +2,14 @@
 export class ApiError extends Error {
   status: number;
   code: string;
+  /** Seconds to wait before retrying, when the server sent retry-after (429). */
+  retryAfter: number;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, retryAfter = 0) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -42,12 +45,10 @@ const FRIENDLY: Record<number, string> = {
 function failure(status: number, body: { error?: { code?: string; message?: string } } | null, retryAfter: number): ApiError {
   const code = body?.error?.code ?? "unknown";
   let message = body?.error?.message ?? FRIENDLY[status] ?? (status >= 500 ? "The server had a problem. Try again." : "Request failed.");
-  if (status === 429 && retryAfter > 0) {
-    message += ` Try again in ${retryAfter < 90 ? `${retryAfter} seconds` : `${Math.ceil(retryAfter / 60)} minutes`}.`;
-  }
+
   // The pause notice listens for this.
   if (code === "paused" && typeof window !== "undefined") window.dispatchEvent(new Event("standing"));
-  return new ApiError(status, code, message);
+  return new ApiError(status, code, message, retryAfter);
 }
 
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -110,6 +111,15 @@ export function apiSend<T>(
   const headers: Record<string, string> = { accept: "application/json", "x-anon-request": "1", ...extra };
   if (body !== undefined) headers["content-type"] = "application/json";
   return call<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, fetcher);
+}
+
+/** Live message for a 429, e.g. "Too many requests. Please wait and try again. Try again in 4 seconds." */
+export function rateLimitMessage(error: unknown, seconds: number): string {
+  if (!(error instanceof ApiError)) return errorText(error);
+  const base = error.message.replace(/\s*Try again in \d+ (seconds?|minutes?)\.?\s*$/, "").trim();
+  if (error.status !== 429 || seconds <= 0) return base;
+  const wait = seconds < 90 ? `${seconds} ${seconds === 1 ? "second" : "seconds"}` : `${Math.ceil(seconds / 60)} minutes`;
+  return `${base} Try again in ${wait}.`;
 }
 
 export const errorText = (error: unknown) =>

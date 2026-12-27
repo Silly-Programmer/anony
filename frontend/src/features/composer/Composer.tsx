@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { errorText } from "@/shared/api-client";
+import { ApiError, errorText, rateLimitMessage } from "@/shared/api-client";
 import { applyFormat, type Format } from "@/shared/richtext/format";
 import { RichText } from "@/shared/richtext/RichText";
 import { readDraft, saveDraft } from "./drafts";
@@ -28,6 +28,23 @@ const TOOLS: Array<[Format, ReactNode, string]> = [
 /** How many buttons show before "More". */
 const COMMON = 4;
 const SHORTCUTS: Record<string, Format> = { b: "bold", i: "italic", u: "underline" };
+
+function useRateCountdown(error: unknown): number {
+  const initial = error instanceof ApiError && error.status === 429 ? Math.max(0, Math.ceil(error.retryAfter ?? 0)) : 0;
+  const [seconds, setSeconds] = useState(initial);
+  useEffect(() => { setSeconds(initial); }, [initial]);
+  useEffect(() => {
+    if (seconds <= 0) return;
+    const timer = setInterval(() => setSeconds((s) => (s <= 1 ? 0 : s - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [seconds > 0]);
+  return seconds;
+}
+
+function problemText(error: unknown, seconds: number): string {
+  if (error instanceof ApiError && error.status === 429) return rateLimitMessage(error, seconds);
+  return errorText(error);
+}
 
 export function Composer(props: {
   label: string;
@@ -61,9 +78,10 @@ export function Composer(props: {
     if (loaded.current) saveDraft(props.draft, value);
   }
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState<unknown>(null);
   const [preview, setPreview] = useState(false);
   const [tools, setTools] = useState(!props.compact);
+  const problemSeconds = useRateCountdown(problem);
   const [more, setMore] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const length = [...text].length;
@@ -79,7 +97,7 @@ export function Composer(props: {
       write("");
       setPreview(false);
     } catch (error) {
-      if (!(error instanceof CancelError)) setProblem(errorText(error));
+      if (!(error instanceof CancelError)) setProblem(error);
     }
     setBusy(false);
   }
@@ -114,7 +132,7 @@ export function Composer(props: {
             <button key={kind} type="button" title={name} aria-label={name} disabled={preview} onClick={() => format(kind)}
               className={`${toggle} ${index >= COMMON && !more ? "hidden" : ""}`}>{face}</button>
           ))}
-          <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className={toggle}>{more ? "Less" : "More"}</button>
+          <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className={`${toggle} ml-1 border border-line bg-surface px-3 text-text hover:bg-bg aria-expanded:border-accent aria-expanded:bg-accent/10 aria-expanded:text-accent`}>{more ? "Less ▴" : "More ▾"}</button>
           <button type="button" aria-pressed={preview} onClick={() => setPreview(!preview)} className={`${toggle} ml-auto border border-line`}>Preview</button>
         </div>
       )}
@@ -146,7 +164,11 @@ export function Composer(props: {
         </span>
         <button className={`button ${length < props.maxLength * 0.8 ? "ml-auto" : ""}`} disabled={!ready}>{busy ? "Sending…" : props.action}</button>
       </div>
-      {problem && <p role="alert" className="mt-2 w-full text-sm text-danger">{problem}</p>}
+      {problem ? (
+        <p role="alert" aria-live="polite" className="mt-2 w-full text-sm text-danger">
+          {problemText(problem, problemSeconds)}
+        </p>
+      ) : null}
     </form>
   );
 }

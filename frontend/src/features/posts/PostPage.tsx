@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState , useRef} from "react";
 import { Thread, type Comment } from "@/features/comments/Thread";
 import { Icon } from "@/shared/ui/Icon";
 import { ApiError, apiGet } from "@/shared/api-client";
@@ -83,11 +83,50 @@ export function PostPage() {
   }, [load]);
 
   const pending = detail?.post.status === "pending";
+
+  // Pending posts: poll every 4s while the image check is running.
   useEffect(() => {
     if (!pending) return;
     const timer = setInterval(load, 4000);
     return () => clearInterval(timer);
   }, [pending, load]);
+
+  // Published posts: poll every 10s while visible so replies/counts from another device
+  // appear live without switching tabs. Backs off to 45s when nothing changes.
+  const replyCountRef = useRef(0);
+  useEffect(() => {
+    replyCountRef.current = detail?.post.reply_count ?? 0;
+  }, [detail?.post.reply_count]);
+
+  useEffect(() => {
+    if (!detail || pending) return;
+    const POST_POLL_BASE_MS = 10_000;
+    const POST_POLL_MAX_MS = 45_000;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = POST_POLL_BASE_MS;
+
+    const schedule = () => {
+      if (stopped) return;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (document.visibilityState !== "visible" || navigator.onLine === false) {
+          return schedule();
+        }
+        const before = replyCountRef.current;
+        await load();
+        const changed = replyCountRef.current !== before;
+        delay = changed ? POST_POLL_BASE_MS : Math.min(delay * 2, POST_POLL_MAX_MS);
+        schedule();
+      }, delay);
+    };
+
+    schedule();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [detail?.post.id, pending, load]);
 
   return (
     <>
