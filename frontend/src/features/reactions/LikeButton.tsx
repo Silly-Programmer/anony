@@ -8,9 +8,7 @@ import { createLikeQueue } from "./likeQueue";
 
 const queue = createLikeQueue({
   delayMs: 700,
-  // keepalive lets the request finish even if the page is being closed.
-  send: (path, liked, leaving) =>
-    apiSend(liked ? "PUT" : "DELETE", path, undefined, leaving ? (url, init) => fetch(url, { ...init, keepalive: true }) : fetch),
+  send: (path, liked, leaving) => apiSend(liked ? "PUT" : "DELETE", path, undefined, { keepalive: leaving }),
   // Feeds, the post page and the cache listen for this, so nothing needs reloading.
   show: (path, state) => {
     const [, , target, id] = path.split("/");

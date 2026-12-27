@@ -117,10 +117,16 @@ export function apiGet<T>(path: string): Promise<T> {
 }
 
 /** Writes carry a custom header the API requires as protection against forged cross-site requests. */
-export function apiSend<T>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+export function apiSend<T>(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+  // keepalive lets a request finish even if the page is being closed.
+  options: { keepalive?: boolean } = {},
+): Promise<T> {
   const headers: Record<string, string> = { accept: "application/json", "x-anon-request": "1" };
   if (body !== undefined) headers["content-type"] = "application/json";
-  return call<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  return call<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: options.keepalive });
 }
 
 /** Live message for a 429, e.g. "Too many requests. Please wait and try again. Try again in 4 seconds." */
