@@ -1,4 +1,4 @@
-// The rules, with no database or network, so they can be read and tested on their own.
+// The rules, with no database or network.
 import type { Rating, Status } from "../posts/index.ts";
 import type { MediaStatus } from "../uploads/index.ts";
 import type { ModerationSettings } from "./config.ts";

@@ -14,7 +14,7 @@ export interface Classifier {
   close?(): Promise<void>;
 }
 
-export function toScores(predictions: Array<{ className: string; probability: number }>): Scores {
+function toScores(predictions: Array<{ className: string; probability: number }>): Scores {
   const of = (name: string) => {
     const found = predictions.find((p) => p.className === name);
     if (!found || !Number.isFinite(found.probability)) throw new Error(`the model returned no ${name} score`);

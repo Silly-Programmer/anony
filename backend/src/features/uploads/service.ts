@@ -13,6 +13,7 @@ export interface ImageView {
   thumbnail_url: string;
   width: number | null;
   height: number | null;
+  spoiler: boolean;
 }
 
 export type Uploads = ReturnType<typeof createUploads>;
@@ -28,6 +29,7 @@ export function createUploads(pool: Pool, storage: ObjectStorage, settings: Uplo
     thumbnail_url: storage.signedUrl("GET", keys.thumbnail(row.id), settings.url_expiry_seconds),
     width: row.width,
     height: row.height,
+    spoiler: row.spoiler,
   });
 
   async function removeFiles(ids: string[]): Promise<void> {
@@ -57,8 +59,8 @@ export function createUploads(pool: Pool, storage: ObjectStorage, settings: Uplo
       return id;
     },
 
-    async attach(client: PoolClient, ids: string[], ownerId: string, postId: string): Promise<void> {
-      if ((await repository.attach(client, ids, ownerId, postId)) !== ids.length) {
+    async attach(client: PoolClient, ids: string[], ownerId: string, postId: string, spoilers: string[] = []): Promise<void> {
+      if ((await repository.attach(client, ids, ownerId, postId, spoilers)) !== ids.length) {
         throw new AppError(400, "bad_request", "An image is missing or was already used. Please add it again.");
       }
     },

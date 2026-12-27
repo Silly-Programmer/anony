@@ -31,7 +31,7 @@ const WRAPPERS = [
   [6, "bold"], [7, "underline"], [8, "strike"], [9, "spoiler"], [10, "highlight"], [11, "sup"], [12, "italic"],
 ] as const;
 
-export function parseInline(text: string, depth = 0): Inline[] {
+function parseInline(text: string, depth = 0): Inline[] {
   const out: Inline[] = [];
   const push = (value: string) => {
     if (!value) return;

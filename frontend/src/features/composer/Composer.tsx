@@ -69,13 +69,16 @@ export function Composer(props: {
   const [dragging, setDragging] = useState(false);
   // Loaded after mounting, so the server-rendered page and the browser agree.
   const loaded = useRef(false);
+  const [saved, setSaved] = useState(false);
   useEffect(() => {
-    setText(readDraft(props.draft));
+    const draft = readDraft(props.draft);
+    setText(draft);
+    setSaved(!!draft);
     loaded.current = true;
   }, [props.draft]);
   function write(value: string) {
     setText(value);
-    if (loaded.current) saveDraft(props.draft, value);
+    if (loaded.current) setSaved(saveDraft(props.draft, value));
   }
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<unknown>(null);
@@ -159,10 +162,13 @@ export function Composer(props: {
       <div className="mt-2 flex flex-wrap items-center gap-3">
         {props.compact && <button type="button" aria-pressed={tools} aria-label="Formatting options" onClick={() => { setTools(!tools); setPreview(false); }} className={toggle}>Aa</button>}
         {props.options}
-        <span className={`ml-auto text-sm tabular-nums ${length < props.maxLength * 0.8 ? "hidden " : ""}${length > props.maxLength ? "text-danger" : "text-muted"}`}>
-          {length} of {props.maxLength}
-        </span>
-        <button className={`button ${length < props.maxLength * 0.8 ? "ml-auto" : ""}`} disabled={!ready}>{busy ? "Sending…" : props.action}</button>
+        {saved && text && <span className="ml-auto text-xs text-muted">Draft saved</span>}
+        {(!props.compact || length > 0) && (
+          <span className={`text-sm tabular-nums ${saved && text ? "" : "ml-auto"} ${length > props.maxLength ? "text-danger" : "text-muted"}`}>
+            {length} of {props.maxLength}
+          </span>
+        )}
+        <button className={`button ${props.compact && length === 0 ? "ml-auto" : ""}`} disabled={!ready}>{busy ? "Sending…" : props.action}</button>
       </div>
       {problem ? (
         <p role="alert" aria-live="polite" className="mt-2 w-full text-sm text-danger">

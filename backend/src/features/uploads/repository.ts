@@ -9,6 +9,7 @@ export interface MediaRow {
   status: MediaStatus;
   width: number | null;
   height: number | null;
+  spoiler: boolean;
 }
 
 export async function insert(pool: Pool, id: string, ownerId: string, key: string, mime: string, size: number): Promise<void> {
@@ -18,18 +19,18 @@ export async function insert(pool: Pool, id: string, ownerId: string, key: strin
 }
 
 /** Links the owner's unused uploads to a post, in the order given. Returns how many matched. */
-export async function attach(client: PoolClient, ids: string[], ownerId: string, postId: string): Promise<number> {
+export async function attach(client: PoolClient, ids: string[], ownerId: string, postId: string, spoilers: string[]): Promise<number> {
   const result = await client.query(
-    `UPDATE media SET post_id = $3, position = array_position($1::uuid[], id)
+    `UPDATE media SET post_id = $3, position = array_position($1::uuid[], id), spoiler = id = ANY($4::uuid[])
       WHERE id = ANY($1::uuid[]) AND owner_id = $2 AND post_id IS NULL AND status = 'quarantined'`,
-    [ids, ownerId, postId],
+    [ids, ownerId, postId, spoilers],
   );
   return result.rowCount ?? 0;
 }
 
 export async function approvedFor(pool: Pool, postIds: string[]): Promise<MediaRow[]> {
   const result = await pool.query<MediaRow>(
-    `SELECT id, post_id, status, width, height FROM media
+    `SELECT id, post_id, status, width, height, spoiler FROM media
       WHERE post_id = ANY($1::uuid[]) AND status = 'approved' ORDER BY post_id, position`,
     [postIds],
   );
@@ -37,7 +38,7 @@ export async function approvedFor(pool: Pool, postIds: string[]): Promise<MediaR
 }
 
 export async function find(db: Pool | PoolClient, id: string): Promise<MediaRow | null> {
-  const result = await db.query<MediaRow>("SELECT id, post_id, status, width, height FROM media WHERE id = $1", [id]);
+  const result = await db.query<MediaRow>("SELECT id, post_id, status, width, height, spoiler FROM media WHERE id = $1", [id]);
   return result.rows[0] ?? null;
 }
 
@@ -56,7 +57,7 @@ export async function statusesFor(client: PoolClient, postId: string): Promise<M
 
 export async function held(pool: Pool): Promise<MediaRow[]> {
   const result = await pool.query<MediaRow>(
-    "SELECT id, post_id, status, width, height FROM media WHERE status = 'held' AND files_deleted_at IS NULL ORDER BY created_at LIMIT 50",
+    "SELECT id, post_id, status, width, height, spoiler FROM media WHERE status = 'held' AND files_deleted_at IS NULL ORDER BY created_at LIMIT 50",
   );
   return result.rows;
 }

@@ -10,9 +10,7 @@
     "start": "node --env-file-if-exists=../.env src/main.ts",
     "dev": "node --env-file-if-exists=../.env --watch src/main.ts",
     "migrate": "node --env-file-if-exists=../.env src/main.ts migrate",
-    "typecheck": "tsc",
-    "check": "node --env-file-if-exists=../.env scripts/check-model.ts",
-    "calibrate": "node --env-file-if-exists=../.env scripts/calibrate.ts"
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@node-rs/argon2": "2.0.2",

@@ -35,6 +35,8 @@ export function postRoutes(
     body: z.string().default(""),
     rating: z.enum(["general", "nsfw"]).default("general"),
     media_ids: z.array(z.uuid()).max(maxImages, `A post can have at most ${maxImages} images.`).default([]),
+    /** Which of those images stay blurred until tapped. */
+    spoiler_ids: z.array(z.uuid()).max(maxImages).default([]),
   });
 
   app.post("/api/v1/posts", async (request, reply) => {
@@ -59,7 +61,7 @@ export function postRoutes(
         status: mediaIds.length ? "pending" : "published",
       });
       if (mediaIds.length) {
-        await uploads!.attach(client, mediaIds, visitor.id, post.id);
+        await uploads!.attach(client, mediaIds, visitor.id, post.id, raw.spoiler_ids);
         await deps.queue?.enqueue(client, mediaIds);
       }
       return post;

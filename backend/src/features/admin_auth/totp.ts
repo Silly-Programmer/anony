@@ -9,9 +9,9 @@ export function base32(bytes: Buffer): string {
   return (bits.match(/.{1,5}/g) ?? []).map((group) => ALPHABET[parseInt(group.padEnd(5, "0"), 2)]).join("");
 }
 
-export const stepAt = (time = Date.now()) => Math.floor(time / 30_000);
+const stepAt = (time = Date.now()) => Math.floor(time / 30_000);
 
-export function codeAt(secret: Buffer, step: number): string {
+function codeAt(secret: Buffer, step: number): string {
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(step));
   const mac = createHmac("sha1", secret).update(counter).digest();

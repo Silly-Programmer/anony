@@ -57,11 +57,11 @@ const networkError = (timedOut: boolean) =>
   : timedOut ? new ApiError(0, "timeout", "The server took too long to answer.")
   : new ApiError(0, "unreachable", "The server is not reachable right now.");
 
-async function call<T>(path: string, init: RequestInit, fetcher: typeof fetch): Promise<T> {
+async function call<T>(path: string, init: RequestInit): Promise<T> {
   const headers = { ...(init.headers as Record<string, string>), ...(isOptedIn() ? { "x-nsfw-ok": "1" } : {}) };
   let response: Response;
   try {
-    response = await fetcher(`/api${path}`, { ...init, headers, signal: AbortSignal.timeout(30_000) });
+    response = await fetch(`/api${path}`, { ...init, headers, signal: AbortSignal.timeout(30_000) });
   } catch (error) {
     throw networkError((error as Error).name === "TimeoutError");
   }
@@ -96,21 +96,15 @@ export function apiUploadProgress<T>(path: string, file: Blob, onProgress: (done
   });
 }
 
-export function apiGet<T>(path: string, fetcher: typeof fetch = fetch, extra: Record<string, string> = {}): Promise<T> {
-  return call<T>(path, { headers: { accept: "application/json", ...extra } }, fetcher);
+export function apiGet<T>(path: string): Promise<T> {
+  return call<T>(path, { headers: { accept: "application/json" } });
 }
 
 /** Writes carry a custom header the API requires as protection against forged cross-site requests. */
-export function apiSend<T>(
-  method: "POST" | "PUT" | "DELETE",
-  path: string,
-  body?: unknown,
-  fetcher: typeof fetch = fetch,
-  extra: Record<string, string> = {},
-): Promise<T> {
-  const headers: Record<string, string> = { accept: "application/json", "x-anon-request": "1", ...extra };
+export function apiSend<T>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { accept: "application/json", "x-anon-request": "1" };
   if (body !== undefined) headers["content-type"] = "application/json";
-  return call<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, fetcher);
+  return call<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
 /** Live message for a 429, e.g. "Too many requests. Please wait and try again. Try again in 4 seconds." */

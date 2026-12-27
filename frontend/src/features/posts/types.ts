@@ -4,6 +4,7 @@ export interface PostImage {
   thumbnail_url: string;
   width: number | null;
   height: number | null;
+  spoiler: boolean;
 }
 
 export interface Post {

@@ -35,7 +35,7 @@ Sensitive posts are reachable only with the header `x-nsfw-ok: 1` (the visitor's
 
 ## Phase 6
 
-`ADMIN_TOKEN` is gone. Admin routes use a session cookie and answer 404 without one.
+Admin routes use a session cookie and answer 404 without one.
 
 | Route | Purpose |
 |---|---|

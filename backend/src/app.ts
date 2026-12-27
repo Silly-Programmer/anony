@@ -40,7 +40,7 @@ const settingsSchema = z.strictObject({
 
 export type Settings = z.infer<typeof settingsSchema>;
 
-export const DEFAULT_CONFIG_DIR = fileURLToPath(new URL("../../config", import.meta.url));
+const DEFAULT_CONFIG_DIR = fileURLToPath(new URL("../../config", import.meta.url));
 
 export function loadSettings(environment: Environment, vars: NodeJS.ProcessEnv): Settings {
   // Hosting providers such as Render announce the port in PORT.

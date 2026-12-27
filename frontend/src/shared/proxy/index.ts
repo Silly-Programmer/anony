@@ -10,7 +10,7 @@ export interface ProxyEnv {
 const failure = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message } }, { status, headers: { "cache-control": "no-store" } });
 
-export async function proxy(request: Request, env: ProxyEnv, fetcher: typeof fetch = fetch): Promise<Response> {
+export async function proxy(request: Request, env: ProxyEnv): Promise<Response> {
   if (!env.API_ORIGIN || !env.PROXY_SECRET) return failure(503, "unavailable", "The service is not configured.");
 
   const incoming = new URL(request.url);
@@ -28,7 +28,7 @@ export async function proxy(request: Request, env: ProxyEnv, fetcher: typeof fet
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   try {
-    const response = await fetcher(target, {
+    const response = await fetch(target, {
       method: request.method,
       headers,
       body: hasBody ? await request.arrayBuffer() : undefined,

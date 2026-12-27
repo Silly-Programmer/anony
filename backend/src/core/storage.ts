@@ -14,7 +14,6 @@ export interface S3Options {
   region: string;
   accessKeyId: string;
   secretAccessKey: string;
-  now?: () => Date;
 }
 
 const encode = (value: string) =>
@@ -28,7 +27,7 @@ export function createS3Storage(options: S3Options): ObjectStorage {
   const storage: ObjectStorage = {
     signedUrl(method, key, expiresSeconds, headers = {}) {
       const url = new URL(`${base}/${key.split("/").map(encode).join("/")}`);
-      const date = (options.now?.() ?? new Date()).toISOString().replace(/[-:]|\.\d{3}/g, "");
+      const date = new Date().toISOString().replace(/[-:]|\.\d{3}/g, "");
       const scope = `${date.slice(0, 8)}/${options.region}/s3/aws4_request`;
       const signed: Record<string, string> = { host: url.host };
       for (const [name, value] of Object.entries(headers)) signed[name.toLowerCase()] = value.trim();

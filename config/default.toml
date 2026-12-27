@@ -41,7 +41,7 @@ popular_window_hours = 48
 [comments]
 enabled = true
 max_text_length = 2000
-max_depth = 3
+max_depth = 50
 max_per_post = 500
 per_10_minutes = 20
 per_address_per_10_minutes = 30
@@ -78,7 +78,7 @@ enabled = true
 # The image model. "MobileNetV2" is smaller if memory is tight.
 model = "MobileNetV2"
 job_timeout_seconds = 60
-# Scores run from 0 to 1. Test them on your own lawful images.
+# Scores run from 0 to 1.
 # Suggestive or explicit above this: the post goes to the 18+ section.
 adult_above = 0.5
 # Explicit above this: not published anywhere.

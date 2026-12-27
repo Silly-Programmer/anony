@@ -8,7 +8,6 @@ import { WriteDialog } from "@/features/posts/WriteDialog";
 import { OfflineBanner } from "@/shared/ui/OfflineBanner";
 import { Toaster } from "@/shared/ui/toast";
 import { themeCss, themeScript } from "@/theme/css";
-import { theme } from "@/theme/theme";
 import "./globals.css";
 
 const body = Instrument_Sans({ subsets: ["latin"], variable: "--font-body" });

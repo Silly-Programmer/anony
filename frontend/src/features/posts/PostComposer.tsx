@@ -26,7 +26,7 @@ export function PostComposer(props: {
 
   async function publish(body: string, rating: "general" | "nsfw") {
     const media_ids = images.ids;
-    const post = await apiSend<Post>("POST", "/v1/posts", { body, rating, media_ids });
+    const post = await apiSend<Post>("POST", "/v1/posts", { body, rating, media_ids, spoiler_ids: images.spoilerIds });
     images.clear();
     notify("Posted");
     setSensitive(false);

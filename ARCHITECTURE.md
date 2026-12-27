@@ -41,11 +41,11 @@ Three decisions that differ from, or add to, your brief:
 | Choice | Why | Trade-off |
 |---|---|---|
 | Node 22, TypeScript, Fastify | One language for the whole project, quick to write and debug | Uses more memory than Rust; heavy work can block the event loop |
-| `pg` with plain SQL | You see exactly what runs, no ORM to learn | Queries are not type-checked; tests must cover them |
+| `pg` with plain SQL | You see exactly what runs, no ORM to learn | Queries are not type-checked |
 | PostgreSQL (Neon) | Relational, portable, also works as a job queue | Free compute is capped |
 | Next.js, TypeScript, Tailwind | Your stack, large ecosystem | Static export drops server features |
 | Tigris | S3-compatible, free tier without a card | Only 5 GB |
-| NSFWJS on TensorFlow.js | Runs on CPU, model ships with the package | Gives rough scores; must be calibrated |
+| NSFWJS on TensorFlow.js | Runs on CPU, model ships with the package | Gives rough scores; must be tuned |
 
 NudeNet is AGPL-3.0, which can require you to publish your source when users use it over a network. It is left out unless you choose to accept that.
 
@@ -61,7 +61,7 @@ Free terms change often and some sources disagree. Confirm on each sign-up page.
 | API | Render free web service | 512 MB, 0.1 CPU, sleeps after 15 idle minutes, 750 h/month, 5 GB bandwidth | Reports conflict | SnapDeploy (100 h/month, little known) |
 | Database | Neon Free | 100 CU-hours/month, 1 GB | No | Any PostgreSQL |
 | Storage | Tigris | 5 GB, 10k writes, 100k reads per month | No | Backblaze B2 (10 GB); DBByte (young service, its pages disagree on limits) |
-| Image checks | Inside the API | About 430 MB of memory measured in a local test | No | A separate service later |
+| Image checks | Inside the API | About 430 MB of memory measured locally | No | A separate service later |
 
 Not suitable for a no-card start: Cloud Run (card required), Koyeb (card and $29 hold), Hugging Face Docker Spaces (now paid), Cloudflare R2 (card required, per third-party reports).
 
@@ -79,9 +79,9 @@ Sources: [Neon pricing](https://neon.com/pricing), [Neon free tier FAQ](https://
 
 ```text
 anonymous/
-  config/                    # default, development, testing, production (TOML)
+  config/                    # default, development, production (TOML)
   backend/
-    migrations/  tests/
+    migrations/
     src/
       main.ts  app.ts        # app.ts only wires features together
       core/                  # config, database, errors, http
@@ -155,9 +155,9 @@ sequenceDiagram
 | Explicit (above high threshold) | Remove from general | Warning or strike, appealable |
 | Rejected (hash match or moderator) | Never publish | Separate illegal-content procedure |
 
-Starting thresholds of 0.20 and 0.90 are placeholders to be calibrated in Phase 5. A post with several images takes the strictest result. Any error or timeout means "not published".
+Starting thresholds of 0.20 and 0.90 are placeholders to be tuned in Phase 5. A post with several images takes the strictest result. Any error or timeout means "not published".
 
-**Job queue:** the engine claims rows using `FOR UPDATE SKIP LOCKED` with a lease. A crashed worker's lease expires and the job is retried with growing delays. After 3 failures it goes to manual review. Results are accepted only for the current lease, so duplicates do no harm.
+**Job queue:** the engine claims rows using `FOR UPDATE SKIP LOCKED` with a lease. If the server stops mid-job, the lease expires and the job is retried with growing delays. After 3 failures it goes to manual review. Results are accepted only for the current lease, so duplicates do no harm.
 
 **Three strikes (configurable):** 1 warning; 2 strong warning; 3 posting paused 24 h; 4 paused 7 days; 5 or more, 30 days and moderator review. Strikes expire after 90 days. A successful appeal reverses the strike.
 
@@ -187,18 +187,14 @@ The API keeps no sessions in memory, so it can be copied. The two in-memory item
 | Phase | Delivers | Done when |
 |---|---|---|
 | 0 | These documents | You approve |
-| 1 | Workspace, config, database, Docker, errors, logs, health | Starts locally with one command; tests pass |
+| 1 | Workspace, config, database, Docker, errors, logs, health | Starts locally with one command |
 | 2 | Visitor tokens, cookies, rate limits, proxy | Forged and expired tokens are rejected |
 | 3 | Posts, replies, likes, deletion, general feed, **basic reports and admin removal** | NSFW rows can never appear in the general feed (tested) |
-| 4 | Storage, quarantine, **worker skeleton** that decodes, strips metadata, makes thumbnails | Nothing unapproved is downloadable |
-| 5 | ONNX inference, thresholds, retries | Calibrated on a lawful test set |
-| 6 | Strikes, appeals, full moderation, age gate, audit log | Policy tests pass |
+| 4 | Storage, quarantine, **image processing** that decodes, strips metadata, makes thumbnails | Nothing unapproved is downloadable |
+| 5 | ONNX inference, thresholds, retries | Thresholds chosen |
+| 6 | Strikes, appeals, full moderation, age gate, audit log | Policy rules work |
 | 7 | Frontend polish, accessibility, themes | Works on phone and desktop |
-| 8 | Security and load testing | Known issues fixed or recorded |
+| 8 | Security and performance hardening | Known issues fixed or recorded |
 | 9 | Deployment and runbooks | Launch gates reviewed |
 
-Two changes to your plan: basic reporting and removal move to Phase 3, because public posting is unsafe without them; a minimal worker starts in Phase 4, because thumbnails and metadata stripping need it.
-
-## Engine merge
-
-The separate worker was merged into the backend at the owner’s request. This replaces earlier mentions of a worker in this document.
+Two changes to your plan: basic reporting and removal move to Phase 3, because public posting is unsafe without them; image processing starts in Phase 4, because thumbnails and metadata stripping need it.

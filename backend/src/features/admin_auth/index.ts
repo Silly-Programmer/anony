@@ -10,8 +10,6 @@ import { createRateLimiter, enforce } from "../../core/rate_limit.ts";
 import * as repository from "./repository.ts";
 import { base32, matchStep } from "./totp.ts";
 
-export { base32, codeAt, stepAt } from "./totp.ts";
-
 export const adminSchema = z.strictObject({
   session_minutes: z.number().int().min(5).max(720),
   logins_per_15_minutes: z.number().int().positive(),

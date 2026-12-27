@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { idParam, notFound, parse } from "../../core/input.ts";
+import { idParam, parse } from "../../core/input.ts";
 import type { AdminGuard } from "../admin_auth/index.ts";
 import type { Moderation } from "./service.ts";
 

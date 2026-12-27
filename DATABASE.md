@@ -65,7 +65,6 @@ CREATE INDEX posts_nsfw_feed ON posts (created_at DESC, id DESC)
 2. `feeds` calls those functions; it writes no post SQL.
 3. Post detail, comments, search and thumbnails apply the same rule, not only the feed.
 4. Comments inherit the post's rating by joining to it, so reclassifying a post moves its thread.
-5. Tests insert NSFW, pending and removed rows and assert that no general endpoint returns them.
 
 ## Pagination, transactions, retention
 

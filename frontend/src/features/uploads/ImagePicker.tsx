@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { apiUploadProgress, errorText } from "@/shared/api-client";
 
 export interface ImageLimits {
@@ -14,6 +14,7 @@ interface Item {
   progress: number;
   id?: string;
   error?: string;
+  spoiler?: boolean;
 }
 
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -64,6 +65,8 @@ export function useImages(limits: ImageLimits | null) {
 
   return {
     items, message, add, remove, clear,
+    toggleSpoiler: (item: Item) => patch(item.url, { spoiler: !item.spoiler }),
+    spoilerIds: items.flatMap((i) => (i.id && i.spoiler ? [i.id] : [])),
     retry: (item: Item) => void send(item.url, item.file),
     ids: items.flatMap((i) => (i.id ? [i.id] : [])),
     ready: items.every((i) => i.id),
@@ -78,9 +81,13 @@ export function Previews({ images }: { images: Images }) {
     <ul className="mt-2 grid max-w-md grid-cols-4 gap-2">
       {images.items.map((item, index) => (
         <li key={item.url} className="relative min-w-0">
-          <img src={item.url} alt={`Selected image ${index + 1}`} className={`aspect-square w-full rounded-md border object-cover ${item.error ? "border-danger opacity-50" : "border-line"}`} />
+          <img src={item.url} alt={`Selected image ${index + 1}`} className={`aspect-square w-full rounded-md border object-cover ${item.spoiler ? "blur-sm" : ""} ${item.error ? "border-danger opacity-50" : "border-line"}`} />
           <button type="button" aria-label={`Remove image ${index + 1}`} onClick={() => images.remove(item.url)}
             className="absolute top-1 right-1 size-7 cursor-pointer rounded-full bg-black/70 text-lg leading-none text-white">×</button>
+          <button type="button" aria-pressed={!!item.spoiler} aria-label={`Spoiler for image ${index + 1}`} onClick={() => images.toggleSpoiler(item)}
+            className={`absolute top-1 left-1 cursor-pointer rounded px-1.5 py-1 text-xs text-white ${item.spoiler ? "bg-accent font-bold" : "bg-black/70"}`}>
+            {item.spoiler ? "Spoiler ✓" : "Spoiler"}
+          </button>
           {item.error ? (
             <button type="button" title={item.error} onClick={() => images.retry(item)} className="absolute inset-x-1 bottom-1 cursor-pointer rounded bg-black/70 py-1 text-xs text-white">Retry</button>
           ) : (

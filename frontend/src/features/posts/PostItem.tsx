@@ -12,6 +12,7 @@ import { RichText } from "@/shared/richtext/RichText";
 import { notify } from "@/shared/ui/toast";
 import { absoluteTime, timeAgo, useNow } from "@/shared/ui/time";
 import { Gallery } from "./Gallery";
+import { hiddenPosts, hidePost, unhidePost } from "./hidden";
 import type { Post } from "./types";
 
 const NOTICES = {
@@ -23,6 +24,8 @@ const NOTICES = {
 export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; onDeleted: () => void; full?: boolean; rank?: number; moved?: boolean }) {
   const [problem, setProblem] = useState("");
   const [confirming, setConfirming] = useState(false);
+  // "earlier" posts take no space; one hidden just now leaves an Undo behind. Never applies to an opened post.
+  const [hidden, setHidden] = useState<"no" | "now" | "earlier">(() => (!full && !post.mine && hiddenPosts().includes(post.id) ? "earlier" : "no"));
   const router = useRouter();
   const now = useNow();
   const published = post.status === "published";
@@ -39,7 +42,7 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [hidden]);
 
   async function remove() {
     try {
@@ -56,6 +59,16 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
     const target = event.target as HTMLElement;
     if (full || target.closest("a,button,select,dialog,[role=button]") || window.getSelection()?.toString()) return;
     router.push(href);
+  }
+
+  if (hidden === "earlier") return null;
+  if (hidden === "now") {
+    return (
+      <p role="status" className="card flex items-center justify-between gap-2 py-3 text-sm text-muted">
+        Post hidden in this browser.
+        <button className="action" onClick={() => { unhidePost(post.id); setHidden("no"); }}>Undo</button>
+      </p>
+    );
   }
 
   return (
@@ -81,6 +94,7 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
           {post.mine
             ? <button onClick={() => setConfirming(true)} className="action ml-auto" aria-label="Delete post"><Icon name="trash" /></button>
             : <ReportButton type="post" id={post.id} />}
+          {!full && !post.mine && <button className="action text-sm" onClick={() => { hidePost(post.id); setHidden("now"); }}>Hide</button>}
         </div>
         {confirming && <ConfirmDelete what="post" onConfirm={remove} onClose={() => setConfirming(false)} />}
         {problem && <p role="alert" className="mt-2 text-sm text-danger">{problem}</p>}

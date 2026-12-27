@@ -14,7 +14,6 @@ import * as repository from "./repository.ts";
 
 export { rejectImagePost } from "./actions.ts";
 export { enforcementSchema, type EnforcementSettings } from "./config.ts";
-export { pauseHours } from "./policy.ts";
 
 export type Enforcement = ReturnType<typeof createEnforcement>;
 
