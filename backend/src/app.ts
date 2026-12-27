@@ -48,7 +48,7 @@ export function loadSettings(environment: Environment, vars: NodeJS.ProcessEnv):
   const withPort = vars.PORT && !vars.APP__SERVER__PORT ? { ...vars, APP__SERVER__PORT: vars.PORT } : vars;
   const settings = settingsSchema.parse(loadRaw(vars.CONFIG_DIR ?? DEFAULT_CONFIG_DIR, environment, withPort));
   validateFeeds(settings.feeds, environment);
-  validateUploads(settings.uploads, environment);
+  validateUploads(settings.uploads, environment, { moderation: settings.moderation.enabled, nsfwFeed: settings.feeds.nsfw_feed_enabled });
   return settings;
 }
 
