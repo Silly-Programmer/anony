@@ -2,30 +2,7 @@
 
 This is engineering guidance, not legal advice.
 
-## 1. Legal risks to resolve before launch
-
-These apply if you or your users are in India. Elsewhere, check the local equivalents.
-
-- **IT Act s.67 and s.67A** make publishing obscene or sexually explicit electronic material an offence. An age gate or a separate NSFW section does not remove this.
-- **s.67B** covers material depicting children and is far more serious.
-- **IT Rules 2021, as amended from 20 February 2026**, apply to platforms hosting user content. Published legal summaries describe: 3 hours to act on court or government takedown orders, 2 hours for complaints about intimate or nude imagery, 36 hours for other removal requests and 7 days for general grievances. A grievance contact is also required, and removed content must be preserved for a set period.
-- **CERT-In directions and data protection law (DPDP)** may require log retention and rules for children's data. Confirm these with a lawyer; they were not re-checked in this phase.
-
-One student cannot watch a public site around the clock. Until someone can, keep it small or invite-only.
-
-Sources: [s.67A text](https://www.indiacode.nic.in/bitstream/123456789/13116/1/it_act_2000_updated.pdf), [2026 amendment summary](https://www.legal500.com/intelligence/india/media-telecoms-it-entertainment/meity-notifies-the-it-amendment-rules-2026).
-
-## 2. Child abuse material and intimate imagery
-
-- A nudity classifier **does not** detect age or consent. Never rely on it for this.
-- Before public image uploads, integrate known-material hash matching. Candidates: Microsoft PhotoDNA Cloud (for qualified organisations, application needed), IWF Image Intercept (check eligibility), Cloudflare's CSAM Scanning Tool (free, but it only scans images served through Cloudflare's cache, so signed storage URLs bypass it).
-- Hash matching is **not built**. It must be added to the moderation engine, failing closed, before public uploads.
-- On a match or credible report: block immediately, restrict access, preserve as the law requires, do not copy or view more than necessary, report to the proper authority (in India, cybercrime.gov.in; confirm your exact duties), record the action.
-- These reports go to a top-priority queue and are never treated as ordinary NSFW.
-- **Never collect such material for testing.** Test with harmless images and a fake classifier that returns chosen scores. Use explicit test data only from a lawful, licensed source, after legal advice.
-- Check each provider's acceptable use terms before enabling NSFW. This was not verified.
-
-## 3. Privacy: what "anonymous" means here
+## 1. Privacy: what "anonymous" means here
 
 It means no name, email or phone. It does **not** mean untraceable.
 
@@ -37,7 +14,7 @@ It means no name, email or phone. It does **not** mean untraceable.
 
 Clearing cookies gives a new identity, so strikes can be evaded. Mitigation: tighter limits for new visitors, IP-based rate limits, content hash blocking. No fingerprinting. An IP signal alone never bans anyone, because colleges and mobile networks share addresses.
 
-## 4. Identity tokens
+## 2. Identity tokens
 
 - 256-bit random token from the operating system, plus an HMAC so forged values are rejected without a database query. Only a hash is stored.
 - Cookie: `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`, 90 days, renewed on use.
@@ -56,7 +33,7 @@ Clearing cookies gives a new identity, so strikes can be evaded. Mitigation: tig
 - The browser's `x-client-ip` is believed only with the correct `PROXY_SECRET`.
 
 
-## 5. Threats and controls
+## 3. Threats and controls
 
 | Threat | Control |
 |---|---|
