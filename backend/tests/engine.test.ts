@@ -1,20 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import sharp from "sharp";
-import { toScores } from "../src/classifier.ts";
-import { processImage, toPixels } from "../src/image.ts";
-import { runJob, type Transfer } from "../src/job.ts";
+import { createThreadedClassifier } from "../src/features/moderation/engine/threaded_classifier.ts";
+import { toScores } from "../src/features/moderation/engine/classifier.ts";
+import { processImage, toPixels } from "../src/features/moderation/engine/image.ts";
+import { runJob, type ImageFiles } from "../src/features/moderation/engine/job.ts";
 
 const picture = (width = 800, height = 600) =>
   sharp({ create: { width, height, channels: 3, background: { r: 255, g: 0, b: 0 } } });
-const job = { id: "j", lease: "l", download_url: "in", clean_url: "clean", thumbnail_url: "thumb" };
+const job = { id: "j", lease: "l" };
 const classifier = { name: "fake", score: async () => ({ explicit: 0.05, adult: 0.1 }) };
 
 function memory(input: Buffer) {
   const stored: Record<string, Buffer> = {};
-  const transfer: Transfer = {
-    download: async () => input,
-    upload: async (url, data) => void (stored[url] = data),
+  const transfer: ImageFiles = {
+    readOriginal: async () => input,
+    saveProcessed: async (_id, clean, thumbnail) => void Object.assign(stored, { clean, thumb: thumbnail }),
   };
   return { transfer, stored };
 }
@@ -58,4 +59,15 @@ test("failures never produce a score", async () => {
   const slow = { name: "slow", score: () => new Promise<never>(() => {}) };
   const timedOut = await runJob(job, slow, memory(await picture().png().toBuffer()).transfer, 100);
   assert.deepEqual(timedOut, { lease: "l", ok: false, reason: "error" });
+});
+
+test("the real model runs in its own thread without blocking the API", async () => {
+  const model = await createThreadedClassifier("MobileNetV2Mid", 60);
+  let ticks = 0;
+  const timer = setInterval(() => (ticks += 1), 10);
+  const scores = await model.score(await picture(224, 224).png().toBuffer());
+  clearInterval(timer);
+  await model.close!();
+  assert.ok(scores.explicit >= 0 && scores.adult <= 1);
+  assert.ok(ticks > 0, "the main thread kept running");
 });

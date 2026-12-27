@@ -1,7 +1,7 @@
-// Runs the API, the moderation worker and the website together. Ctrl+C stops all three.
+// Runs the API (with its moderation engine) and the website together. Ctrl+C stops both.
 import { spawn } from "node:child_process";
 
-const parts = [["api", "backend", "dev"], ["worker", "moderation-engine", "start"], ["web", "frontend", "dev"]];
+const parts = [["api", "backend", "dev"], ["web", "frontend", "dev"]];
 const children = parts.map(([name, folder, script]) => {
   const child = spawn(`npm run ${script}`, { cwd: folder, shell: true, stdio: ["ignore", "pipe", "pipe"] });
   for (const stream of [child.stdout, child.stderr]) {

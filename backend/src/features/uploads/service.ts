@@ -73,13 +73,30 @@ export function createUploads(pool: Pool, storage: ObjectStorage, settings: Uplo
     },
 
     removeOriginal: (id: string) => storage.delete(keys.quarantine(id)),
-    workerUrls(id: string) {
-      const put = (key: string) => storage.signedUrl("PUT", key, 300, { "content-type": "image/webp" });
-      return {
-        download_url: storage.signedUrl("GET", keys.quarantine(id), 300),
-        clean_url: put(keys.clean(id)),
-        thumbnail_url: put(keys.thumbnail(id)),
-      };
+    /** Erases every stored copy of images that were rejected, or whose post is gone. Safe to run twice. */
+    async cleanUp(): Promise<void> {
+      try {
+        for (const id of await repository.removable(pool, 50)) {
+          await removeFiles([id]);
+          await repository.markFilesDeleted(pool, id);
+        }
+      } catch (error) {
+        // Whatever is left is picked up by the next run.
+        console.error(JSON.stringify({ level: "error", message: "image cleanup failed", error: String(error) }));
+      }
+    },
+
+    /** For the moderation engine. */
+    async readOriginal(id: string, signal: AbortSignal): Promise<Buffer> {
+      const response = await fetch(storage.signedUrl("GET", keys.quarantine(id), 300), { signal });
+      if (!response.ok) throw new Error(`storage download failed: ${response.status}`);
+      const data = Buffer.from(await response.arrayBuffer());
+      if (data.length > maxBytes) throw new Error("image is too large");
+      return data;
+    },
+    async saveProcessed(id: string, clean: Buffer, thumbnail: Buffer): Promise<void> {
+      await storage.put(keys.clean(id), clean, "image/webp");
+      await storage.put(keys.thumbnail(id), thumbnail, "image/webp");
     },
   };
 }

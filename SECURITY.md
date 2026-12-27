@@ -19,7 +19,7 @@ Sources: [s.67A text](https://www.indiacode.nic.in/bitstream/123456789/13116/1/i
 
 - A nudity classifier **does not** detect age or consent. Never rely on it for this.
 - Before public image uploads, integrate known-material hash matching. Candidates: Microsoft PhotoDNA Cloud (for qualified organisations, application needed), IWF Image Intercept (check eligibility), Cloudflare's CSAM Scanning Tool (free, but it only scans images served through Cloudflare's cache, so signed storage URLs bypass it).
-- The worker has a `HashMatcher` interface. In production, if it is missing or failing, images are not published.
+- Hash matching is **not built**. It must be added to the moderation engine, failing closed, before public uploads.
 - On a match or credible report: block immediately, restrict access, preserve as the law requires, do not copy or view more than necessary, report to the proper authority (in India, cybercrime.gov.in; confirm your exact duties), record the action.
 - These reports go to a top-priority queue and are never treated as ordinary NSFW.
 - **Never collect such material for testing.** Test with harmless images and a fake classifier that returns chosen scores. Use explicit test data only from a lawful, licensed source, after legal advice.
@@ -50,7 +50,7 @@ Clearing cookies gives a new identity, so strikes can be evaded. Mitigation: tig
 - Token: `v1.<random>.<HMAC-SHA256>`; the database holds SHA-256 of the random part.
 - Outside production the cookie is named `visitor` without `Secure`, so plain `localhost` works.
 - Rotating `IDENTITY_SECRET`: set the new value, put the old one in `IDENTITY_SECRET_PREVIOUS`, and remove it after 90 days. Cookies move over as visitors return. After a leak, do not keep the old one.
-- Rotating `IP_HASH_SECRET`: replace it. Old and new signals no longer match each other.
+- The address-hash key is derived from `IDENTITY_SECRET`, so rotating that secret also changes address hashes.
 - IP signals are recorded at creation and renewal, not on every request. They are purged after 30 days, on the first creation or renewal of the day, so a site with no traffic purges late.
 - IPv6 addresses are counted by /64. Defaults: 120 requests per minute and 30 new identities per hour per address. A college behind one address shares these.
 - The browser's `x-client-ip` is believed only with the correct `PROXY_SECRET`.
@@ -67,11 +67,11 @@ One `ADMIN_TOKEN` in the environment. No accounts, TOTP or audit table yet; deci
 | XSS | Text rendered as text, no raw HTML, Content Security Policy |
 | CSRF | SameSite cookie, Origin check, custom header |
 | Malicious images | Check real file type, limit bytes and pixels before decoding, re-encode, reject SVG and animation, resource limits |
-| Oversized uploads | Size checked at upload and again by API and worker |
+| Oversized uploads | Size checked at upload and again by the engine |
 | Leaked signed URL | Few minutes' life, one object; quarantine is private |
 | Spam and floods | Per-visitor and per-IP limits, body size limits, timeouts |
 | Fake client IP | Trust forwarded headers only when the proxy presents its secret |
-| Fake worker | Separate rotating worker secret, narrow internal API, job leases |
+| Hostile image attacking the decoder | The decoder now runs in the API process, which holds the database and storage secrets: keep `sharp` updated. A thread is not a security boundary |
 | Admin takeover | Argon2id, TOTP, short sessions, audit log, no default password |
 | Report abuse | Reports queue for review; numbers alone never punish |
 | Secrets in Git | `.env` ignored, `.env.example` without values, secret scanning |

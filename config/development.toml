@@ -10,3 +10,7 @@ nsfw_feed_enabled = true
 
 [log]
 level = "debug"
+
+[uploads]
+# Needs the S3_ values in .env.
+enabled = true

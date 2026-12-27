@@ -3,12 +3,12 @@ import { test } from "node:test";
 import { loadSettings } from "../src/app.ts";
 import { parseEnvironment } from "../src/core/config.ts";
 
-test("every environment loads with risky features off", () => {
+test("risky features are on only where expected", () => {
   for (const environment of ["development", "testing", "production"] as const) {
     const settings = loadSettings(environment, {});
     // The sensitive section is on only for local development.
     assert.equal(settings.feeds.nsfw_feed_enabled, environment === "development");
-    assert.equal(settings.uploads.enabled, false);
+    assert.equal(settings.uploads.enabled, environment === "development");
   }
 });
 

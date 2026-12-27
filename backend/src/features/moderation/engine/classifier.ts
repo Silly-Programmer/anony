@@ -11,6 +11,7 @@ export interface Scores {
 export interface Classifier {
   name: string;
   score(image: Buffer): Promise<Scores>;
+  close?(): Promise<void>;
 }
 
 export function toScores(predictions: Array<{ className: string; probability: number }>): Scores {

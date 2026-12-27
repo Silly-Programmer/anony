@@ -18,7 +18,7 @@ The reasons are in SECURITY.md. In short: a nudity classifier cannot detect chil
 
 ## 2. Architecture
 
-A **modular monolith** API (one deployable Node program, strictly divided by feature) plus one **separate moderation worker**.
+A **modular monolith** API (one deployable Node program, strictly divided by feature) with the **moderation engine inside it**. The image model runs in its own thread.
 
 ```mermaid
 flowchart LR
@@ -27,13 +27,12 @@ flowchart LR
   F --> A[Fastify API]
   A --> D[(PostgreSQL / Neon)]
   B -->|signed upload and download| S[(S3 storage / Tigris)]
-  W[Moderation worker] -->|outbound HTTPS only| A
-  W -->|signed URLs| S
+  A -->|read originals, write checked copies| S
 ```
 
 Three decisions that differ from, or add to, your brief:
 
-1. **The worker never connects to the database.** It asks the API for a job and receives short-lived signed URLs. It holds one secret, no database or storage passwords. It can run on your laptop behind home Wi-Fi. The jobs still live in PostgreSQL.
+1. **One process.** The engine shares the API’s database and storage access, so there is no worker token or internal API. The cost: it shares memory and crashes with the API, and it cannot be scaled separately.
 2. **The browser talks to one origin.** If the site were on `pages.dev` and the API on `onrender.com`, the visitor cookie would be a third-party cookie, which browsers may block. A small proxy function avoids this.
 3. **Next.js is exported as static files.** No server rendering, so no server CPU limit. Trade-offs: post pages use `/post?id=...`, and search engines and link previews see less.
 
@@ -46,8 +45,7 @@ Three decisions that differ from, or add to, your brief:
 | PostgreSQL (Neon) | Relational, portable, also works as a job queue | Free compute is capped |
 | Next.js, TypeScript, Tailwind | Your stack, large ecosystem | Static export drops server features |
 | Tigris | S3-compatible, free tier without a card | Only 5 GB |
-| `onnxruntime-node` (later) | Runs standard models on CPU | To be verified in Phase 5 |
-| Falconsai or Marqo classifier | Apache-2.0 licence | Gives only normal/NSFW; must be calibrated |
+| NSFWJS on TensorFlow.js | Runs on CPU, model ships with the package | Gives rough scores; must be calibrated |
 
 NudeNet is AGPL-3.0, which can require you to publish your source when users use it over a network. It is left out unless you choose to accept that.
 
@@ -63,7 +61,7 @@ Free terms change often and some sources disagree. Confirm on each sign-up page.
 | API | Render free web service | 512 MB, 0.1 CPU, sleeps after 15 idle minutes, 750 h/month, 5 GB bandwidth | Reports conflict | SnapDeploy (100 h/month, little known) |
 | Database | Neon Free | 100 CU-hours/month, 1 GB | No | Any PostgreSQL |
 | Storage | Tigris | 5 GB, 10k writes, 100k reads per month | No | Backblaze B2 (10 GB); DBByte (young service, its pages disagree on limits) |
-| Worker | Your own computer | Works only while it is on | No | A paid VM later |
+| Image checks | Inside the API | About 430 MB of memory measured in a local test | No | A separate service later |
 
 Not suitable for a no-card start: Cloud Run (card required), Koyeb (card and $29 hold), Hugging Face Docker Spaces (now paid), Cloudflare R2 (card required, per third-party reports).
 
@@ -94,8 +92,6 @@ anonymous/
           config.ts  routes.ts  service.ts  repository.ts  schemas.ts
         comments/ reactions/ feeds/ uploads/ moderation/ enforcement/
         publishing/ reports/ admin_auth/ health/
-  moderation-engine/         # from Phase 4: separate TypeScript worker
-  contracts/                 # from Phase 4: types shared by API and worker
   frontend/
     src/  app/  features/  shared/
   docs/
@@ -145,13 +141,11 @@ sequenceDiagram
   API-->>Browser: signed URL to quarantine
   Browser->>Storage: upload image
   Browser->>API: create post (status pending)
-  Worker->>API: claim job
-  API-->>Worker: job and signed URLs
-  Worker->>Storage: download original
-  Worker->>Worker: check, decode, hash match, re-encode, classify
-  Worker->>Storage: write clean image and thumbnail
-  Worker->>API: scores, model version
-  API->>API: decide: publish, hold for review, or remove
+  API->>API: engine claims the job
+  API->>Storage: download original
+  API->>API: decode, re-encode, classify (separate thread)
+  API->>Storage: write clean image and thumbnail
+  API->>API: decide: publish, move, hold or remove
 ```
 
 | Outcome | General post | Effect |
@@ -163,7 +157,7 @@ sequenceDiagram
 
 Starting thresholds of 0.20 and 0.90 are placeholders to be calibrated in Phase 5. A post with several images takes the strictest result. Any error or timeout means "not published".
 
-**Job queue:** workers claim rows using `FOR UPDATE SKIP LOCKED` with a lease. A crashed worker's lease expires and the job is retried with growing delays. After 3 failures it goes to manual review. Results are accepted only for the current lease, so duplicates do no harm.
+**Job queue:** the engine claims rows using `FOR UPDATE SKIP LOCKED` with a lease. A crashed worker's lease expires and the job is retried with growing delays. After 3 failures it goes to manual review. Results are accepted only for the current lease, so duplicates do no harm.
 
 **Three strikes (configurable):** 1 warning; 2 strong warning; 3 posting paused 24 h; 4 paused 7 days; 5 or more, 30 days and moderator review. Strikes expire after 90 days. A successful appeal reverses the strike.
 
@@ -204,3 +198,7 @@ The API keeps no sessions in memory, so it can be copied. The two in-memory item
 | 9 | Deployment and runbooks | Launch gates reviewed |
 
 Two changes to your plan: basic reporting and removal move to Phase 3, because public posting is unsafe without them; a minimal worker starts in Phase 4, because thumbnails and metadata stripping need it.
+
+## Engine merge
+
+The separate worker was merged into the backend at the owner’s request. This replaces earlier mentions of a worker in this document.

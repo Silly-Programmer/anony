@@ -7,7 +7,7 @@ const path = fileURLToPath(new URL("../.env", import.meta.url));
 const example = fileURLToPath(new URL("../.env.example", import.meta.url));
 let text = readFileSync(existsSync(path) ? path : example, "utf8");
 
-for (const name of ["WORKER_TOKEN", "ADMIN_TOKEN", "IDENTITY_SECRET", "IP_HASH_SECRET"]) {
+for (const name of ["ADMIN_TOKEN", "IDENTITY_SECRET"]) {
   const line = new RegExp(`^${name}[ \\t]*=[ \\t]*(.*?)[ \\t]*\\r?$`, "m");
   const found = line.exec(text);
   if (found && found[1] && found[1] !== '""') continue;

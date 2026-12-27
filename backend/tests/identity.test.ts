@@ -24,7 +24,7 @@ function start(options: { database?: string; vars?: NodeJS.ProcessEnv; secrets?:
   const security = loadSecurity(settings.security, "testing", { PROXY_SECRET: PROXY });
   const app = buildApp(settings, pool, {
     security: { ...security, require_proxy: options.production ?? false },
-    identity: loadIdentitySecrets("testing", { IDENTITY_SECRET: SECRET, IP_HASH_SECRET: "h".repeat(32), ...options.secrets }),
+    identity: loadIdentitySecrets("testing", { IDENTITY_SECRET: SECRET, ...options.secrets }),
   });
   closers.push(async () => { await app.close(); await pool.end(); });
   return app;

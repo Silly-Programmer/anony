@@ -56,7 +56,7 @@ export async function statusesFor(client: PoolClient, postId: string): Promise<M
 
 export async function held(pool: Pool): Promise<MediaRow[]> {
   const result = await pool.query<MediaRow>(
-    "SELECT id, post_id, status, width, height FROM media WHERE status = 'held' ORDER BY created_at LIMIT 50",
+    "SELECT id, post_id, status, width, height FROM media WHERE status = 'held' AND files_deleted_at IS NULL ORDER BY created_at LIMIT 50",
   );
   return result.rows;
 }
@@ -69,4 +69,28 @@ export async function takeAbandoned(pool: Pool): Promise<string[]> {
      ) RETURNING id`,
   );
   return result.rows.map((row) => row.id);
+}
+
+/**
+ * Images whose files are no longer needed. Reads posts, reports and moderation_jobs, but changes none.
+ * Kept: anything escalated, anything under an urgent report (evidence), and images still being checked.
+ */
+export async function removable(pool: Pool, limit: number): Promise<string[]> {
+  const result = await pool.query<{ id: string }>(
+    `SELECT m.id FROM media m LEFT JOIN posts p ON p.id = m.post_id
+      WHERE m.files_deleted_at IS NULL AND m.status <> 'escalated'
+        AND (m.status = 'rejected' OR p.deleted_at IS NOT NULL OR p.status = 'removed'
+             OR (m.post_id IS NULL AND m.created_at < now() - interval '24 hours'))
+        AND NOT EXISTS (SELECT 1 FROM moderation_jobs j WHERE j.media_id = m.id AND j.finished_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM reports r
+                         WHERE r.urgent AND r.state <> 'dismissed'
+                           AND (r.target_id = m.post_id OR r.target_id IN (SELECT id FROM comments c WHERE c.post_id = m.post_id)))
+      ORDER BY m.created_at LIMIT $1`,
+    [limit],
+  );
+  return result.rows.map((row) => row.id);
+}
+
+export async function markFilesDeleted(pool: Pool, id: string): Promise<void> {
+  await pool.query("UPDATE media SET files_deleted_at = now() WHERE id = $1", [id]);
 }

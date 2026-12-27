@@ -8,16 +8,16 @@ Needs Node 22.18 or newer, a Neon database and a private S3-compatible bucket (s
 
 ```bash
 npm run setup     # installs packages, creates .env and fills the secrets
-# now put DATABASE_URL and the S3_ values in .env
+# now put DATABASE_URL and the three S3_ values in .env
 npm run check     # loads the image model and confirms it works
-npm run dev       # API, worker and website together
+npm run dev       # API (with image checks) and website together
 ```
 
 Open http://localhost:3000 (not `127.0.0.1`, which the API refuses for writes). Database migrations run by themselves in development.
 
 - `S3_BUCKET_URL` is the bucket's full address, such as `https://your-bucket.t3.storage.dev`. No CORS rules are needed.
 - Review held images and reports at http://localhost:3000/admin with `ADMIN_TOKEN` from `.env`.
-- To run without images, set `APP__UPLOADS__ENABLED=false` and start only `backend` and `frontend` with `npm run dev`.
+- To run without images, set `APP__UPLOADS__ENABLED=false` in `.env`.
 
 ## Formatting
 
@@ -33,7 +33,7 @@ Images sort themselves. The model (NSFWJS, inside the npm package) scores two th
 | otherwise `adult` above 0.5 | post goes to the 18+ section |
 | otherwise | stays where it was posted |
 
-Change `block_above` and `adult_above` in `config/default.toml`. To check them, run `npm run calibrate --prefix moderation-engine -- ../testset` on your own lawful test images. Only images that fail to process are held for you. Set `nsfw_images_need_review = true` to approve every 18+ image yourself.
+Change `block_above` and `adult_above` in `config/default.toml`. To check them, run `npm run calibrate --prefix backend -- ../testset` on your own lawful test images. Only images that fail to process are held for you. Set `nsfw_images_need_review = true` to approve every 18+ image yourself.
 
 Uploads and the 18+ section are refused in production until known-abuse hash matching exists (SECURITY.md).
 
@@ -55,7 +55,7 @@ Use a separate, empty database (a Neon branch works) for `TEST_DATABASE_URL`: **
 | A backend feature | `backend/src/features/<name>/` |
 | Image rules | `backend/src/features/moderation/policy.ts` |
 | Random names | `backend/src/features/posts/names.ts` |
-| The model and image processing | `moderation-engine/src/` |
+| The model and image processing | `backend/src/features/moderation/engine/` |
 | Website features | `frontend/src/features/<name>/` |
 | Text formatting | `frontend/src/shared/richtext/` |
 | Colours and fonts | `frontend/src/theme/theme.ts` |

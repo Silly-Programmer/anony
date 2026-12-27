@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import pg from "pg";
+import sharp from "sharp";
 import { buildApp, loadSettings } from "../src/app.ts";
 import { createPool, migrate } from "../src/core/database.ts";
 import { loadSecurity } from "../src/core/security.ts";
@@ -30,9 +31,17 @@ test("policy: safe stays, suggestive moves to 18+, explicit is blocked", () => {
 const url = process.env.TEST_DATABASE_URL;
 const db = { skip: !url && "set TEST_DATABASE_URL" };
 const ADMIN = "a".repeat(32);
-const WORKER = "w".repeat(32);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const stored = new Set<string>();
+/** A fake model: each test sets the scores, or null to make it fail. */
+let next: typeof SAFE | null = SAFE;
+const classifier = {
+  name: "fake",
+  score: async () => {
+    if (!next) throw new Error("model failed");
+    return next;
+  },
+};
 const storage: ObjectStorage = {
   signedUrl: (method, key) => `https://storage.test/${key}?m=${method}`,
   put: async (key) => void stored.add(key),
@@ -42,8 +51,12 @@ let sql: pg.Client;
 let pool: pg.Pool;
 let app: ReturnType<typeof buildApp>;
 
+const realFetch = globalThis.fetch;
+let original: Buffer;
 before(async () => {
   if (!url) return;
+  original = await sharp({ create: { width: 10, height: 10, channels: 3, background: "#f00" } }).jpeg().toBuffer();
+  globalThis.fetch = async () => new Response(new Uint8Array(original));
   await migrate(url);
   sql = new pg.Client({ connectionString: url });
   await sql.connect();
@@ -63,10 +76,11 @@ beforeEach(async () => {
     security: loadSecurity(settings.security, "testing", {}),
     identity: loadIdentitySecrets("testing", {}),
     adminToken: ADMIN,
-    uploads: { storage, workerToken: WORKER },
-  });
+    uploads: { storage },
+  }, classifier);
 });
 after(async () => {
+  globalThis.fetch = realFetch;
   await app?.close();
   await pool?.end();
   await sql?.end();
@@ -90,12 +104,13 @@ function visitor(extra: Record<string, string> = {}) {
   };
 }
 type User = ReturnType<typeof visitor>;
-const worker = () => visitor({ authorization: `Bearer ${WORKER}` });
 const admin = () => visitor({ authorization: `Bearer ${ADMIN}` });
 const upload = async (user: User) => (await user("POST", "/uploads", JPEG)).body.id as string;
-const claim = async () => (await worker()("POST", "/worker/claim", {})).body.job;
-const finish = (job: { id: string; lease: string }, scores: typeof SAFE) =>
-  worker()("POST", `/worker/jobs/${job.id}/result`, { lease: job.lease, ok: true, ...scores, model: "fake", width: 10, height: 10 });
+/** Runs one queued job through the real engine. */
+const moderate = async (scores: typeof SAFE | null) => {
+  next = scores;
+  return app.engine!.processNext();
+};
 const feed = async (user: User, query = "") => (await user("GET", `/posts${query}`)).body.posts;
 
 test("an image post is invisible to others until the image passes", db, async () => {
@@ -108,27 +123,25 @@ test("an image post is invisible to others until the image passes", db, async ()
   assert.equal((await bob("GET", `/posts/${created.body.id}`)).status, 404);
   assert.equal((await feed(alice))[0].status, "pending");
 
-  const job = await claim();
-  assert.equal(job.id, image);
-  assert.equal((await finish(job, SAFE)).status, 200);
+  assert.equal(await moderate(SAFE), true);
   const [post] = await feed(bob);
   assert.equal(post.status, "published");
   assert.match(post.images[0].url, /processed\//);
   assert.ok(!stored.has(`quarantine/${image}`), "the original is deleted");
-  await finish(job, EXPLICIT);
-  assert.equal((await feed(bob)).length, 1, "a repeated result changes nothing");
+  assert.equal(await moderate(EXPLICIT), false, "a finished job is not run again");
 });
 
 test("explicit is blocked and suggestive moves to the 18+ section, with no queue", db, async () => {
   const [alice, bob] = [visitor(), visitor()];
   const adult = visitor({ "x-nsfw-ok": "1" });
   await alice("POST", "/posts", { body: "one", media_ids: [await upload(alice)] });
-  await finish(await claim(), EXPLICIT);
+  await moderate(EXPLICIT);
+  assert.equal(stored.size, 0, "a rejected image leaves no files behind");
   assert.deepEqual(await feed(bob), []);
   assert.equal((await feed(alice))[0].status, "removed");
 
   const moved = (await alice("POST", "/posts", { body: "two", media_ids: [await upload(alice)] })).body.id;
-  await finish(await claim(), SUGGESTIVE);
+  await moderate(SUGGESTIVE);
   assert.deepEqual(await feed(bob), []);
   assert.equal((await bob("GET", `/posts/${moved}`)).status, 404);
   assert.equal((await feed(adult, "?rating=nsfw"))[0].id, moved);
@@ -140,15 +153,16 @@ test("explicit is blocked and suggestive moves to the 18+ section, with no queue
 test("a failing image is retried, then held, never published", db, async () => {
   const alice = visitor();
   await alice("POST", "/posts", { body: "x", media_ids: [await upload(alice)] });
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const job = await claim();
-    await worker()("POST", `/worker/jobs/${job.id}/result`, { lease: job.lease, ok: false, reason: "error" });
-  }
-  assert.equal(await claim(), null);
+  for (let attempt = 1; attempt <= 3; attempt++) assert.equal(await moderate(null), true);
+  assert.equal(await moderate(null), false);
   assert.equal((await feed(alice))[0].status, "held");
   const [waiting] = (await admin()("GET", "/admin/media")).body.media;
   assert.equal(waiting.viewable, false);
   assert.equal((await admin()("POST", `/admin/media/${waiting.id}`, { action: "approve" })).status, 409);
+  // Stand-ins for checked copies, so there is something for the rejection to delete.
+  stored.add(`processed/${waiting.id}.webp`).add(`thumbs/${waiting.id}.webp`);
+  assert.equal((await admin()("POST", `/admin/media/${waiting.id}`, { action: "reject" })).status, 200);
+  assert.equal(stored.size, 0);
 });
 
 test("uploads are checked and cannot be borrowed or reused", db, async () => {
@@ -159,7 +173,7 @@ test("uploads are checked and cannot be borrowed or reused", db, async () => {
   assert.equal((await alice("POST", "/posts", { body: "ok", media_ids: [image] })).status, 201);
   assert.equal((await alice("POST", "/posts", { body: "again", media_ids: [image] })).status, 400);
   assert.equal((await sql.query("SELECT 1 FROM posts")).rowCount, 1);
-  assert.equal((await visitor()("POST", "/worker/claim", {})).status, 404);
+  assert.equal((await visitor()("POST", "/worker/claim", {})).status, 404, "the old worker API is gone");
 });
 
 test("sensitive posts need the opt-in everywhere and never reach the general feed", db, async () => {
@@ -187,4 +201,64 @@ test("one random name per person per thread", db, async () => {
   assert.equal(first.name, second.name);
   assert.notEqual(first.name, post.name);
   assert.deepEqual([own.name, own.op, first.op], [post.name, true, false]);
+});
+
+/** Cleanup runs just after the response is sent. */
+const emptied = async () => {
+  for (let i = 0; i < 100 && stored.size; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  return stored.size === 0;
+};
+async function published(user: User) {
+  const id = (await user("POST", "/posts", { body: "pic", media_ids: [await upload(user)] })).body.id as string;
+  await moderate(SAFE);
+  // The fake bucket only records writes; these stand for the two checked copies.
+  assert.equal(stored.size, 2);
+  return id;
+}
+
+test("deleting a post, or removing it as admin, erases its files", db, async () => {
+  const alice = visitor();
+  assert.equal((await alice("DELETE", `/posts/${await published(alice)}`)).status, 200);
+  assert.ok(await emptied());
+  const id = await published(alice);
+  assert.equal((await admin()("POST", "/admin/decisions", { target_type: "post", target_id: id, action: "remove" })).status, 200);
+  assert.ok(await emptied());
+});
+
+/** Rows left anywhere for a post, once the cleanup has had time to run. */
+async function rowsLeft(id: string) {
+  const query = `SELECT (SELECT count(*) FROM posts WHERE id = $1) + (SELECT count(*) FROM media WHERE post_id = $1)
+    + (SELECT count(*) FROM comments WHERE post_id = $1) + (SELECT count(*) FROM post_likes WHERE post_id = $1)
+    + (SELECT count(*) FROM reports WHERE target_id = $1) AS n`;
+  let n = -1;
+  for (let i = 0; i < 100 && n !== 0; i++) {
+    n = Number((await sql.query(query, [id])).rows[0].n);
+    if (n) await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return n;
+}
+
+test("deleting a post erases every row about it", db, async () => {
+  const [alice, bob] = [visitor(), visitor()];
+  const id = await published(alice);
+  await bob("PUT", `/posts/${id}/like`);
+  await bob("POST", `/posts/${id}/comments`, { body: "hi" });
+  await bob("POST", "/reports", { target_type: "post", target_id: id, category: "spam" });
+  await alice("DELETE", `/posts/${id}`);
+  assert.equal(await rowsLeft(id), 0);
+  assert.equal((await sql.query("SELECT 1 FROM media UNION ALL SELECT 1 FROM moderation_results")).rowCount, 0);
+  assert.equal(stored.size, 0);
+});
+
+test("a post deleted by hand in SQL is cleaned up, but urgent evidence is kept", db, async () => {
+  const alice = visitor();
+  await sql.query("DELETE FROM posts WHERE id = $1", [await published(alice)]);
+  await app.cleanUp();
+  assert.equal(stored.size, 0);
+
+  const id = await published(alice);
+  await sql.query("INSERT INTO reports (target_type, target_id, category, urgent) VALUES ('post', $1, 'x', true)", [id]);
+  await alice("DELETE", `/posts/${id}`);
+  await app.cleanUp();
+  assert.equal(stored.size, 2);
 });

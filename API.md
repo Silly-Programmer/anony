@@ -21,8 +21,6 @@ Base path `/api`. Every response has an `x-request-id` header.
 | `PUT`, `DELETE /v1/posts/:id/like` and `/v1/comments/:id/like` | 200 | 404, 429 | Safe to repeat. |
 | `POST /v1/reports` `{target_type, target_id, category}` | 201 | 400, 404, 429 | |
 | `POST /v1/uploads` raw image bytes | 201 `{id}` | 400, 413, 429 | `Content-Type` image/jpeg, png or webp. |
-| `POST /v1/worker/claim` | 200 `{job}` | 404 | Bearer `WORKER_TOKEN`. |
-| `POST /v1/worker/jobs/:id/result` | 200 | 400, 404 | `{lease, ok, explicit, adult, model, width, height}` or `{lease, ok:false, reason}`. |
 | `GET /v1/admin/media` | 200 held images | 404 | Bearer `ADMIN_TOKEN`. |
 | `POST /v1/admin/media/:id` `{action}` | 200 | 404, 409 | `approve` or `reject`. |
 | `GET /v1/admin/reports` | 200 | 404 | Bearer `ADMIN_TOKEN`; urgent first. |

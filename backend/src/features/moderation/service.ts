@@ -53,7 +53,7 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
       const seen = wakes;
       for (const job of await repository.expired(pool, settings.max_attempts)) await giveUp(job, "worker did not finish");
       const job = await repository.claim(pool, settings.max_attempts, settings.lease_seconds);
-      if (job) return { id: job.media_id, lease: job.lease_token, ...uploads.workerUrls(job.media_id) };
+      if (job) return { id: job.media_id, lease: job.lease_token };
       const next = await repository.nextDue(pool);
       const sweep = Date.now() + settings.idle_sweep_minutes * 60_000;
       // An upload that arrived while we were looking must not be put to sleep.
@@ -91,7 +91,10 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
       });
       wake();
       // The original still carries EXIF (including location), so it goes as soon as it is not needed.
-      if (done) await uploads.removeOriginal(mediaId).catch(() => {});
+      if (done) {
+        await uploads.removeOriginal(mediaId).catch(() => {});
+        await uploads.cleanUp();
+      }
     },
 
     async reviewQueue() {
@@ -120,6 +123,7 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
         }
         await apply(client, mediaId, approve ? "approved" : "rejected");
       });
+      if (!approve) await uploads.cleanUp();
     },
   };
 }

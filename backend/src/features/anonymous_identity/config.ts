@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Environment } from "../../core/config.ts";
 
@@ -31,5 +31,8 @@ export function loadIdentitySecrets(environment: Environment, vars: NodeJS.Proce
   };
   const previous = vars.IDENTITY_SECRET_PREVIOUS;
   if (previous && previous.length < 32) throw new Error("IDENTITY_SECRET_PREVIOUS must be at least 32 characters");
-  return { token: read("IDENTITY_SECRET"), previousToken: previous || undefined, ipHash: read("IP_HASH_SECRET") };
+  const token = read("IDENTITY_SECRET");
+  // A separate key for address hashes, derived so there is only one secret to manage.
+  const ipHash = createHmac("sha256", token).update("ip-hash").digest("hex");
+  return { token, previousToken: previous || undefined, ipHash };
 }
