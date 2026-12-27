@@ -16,6 +16,9 @@ export function LikeButton(props: { target: "posts" | "comments"; id: string; li
     setState({ liked: !before.liked, count: Math.max(0, before.count + (before.liked ? -1 : 1)) });
     try {
       await apiSend(before.liked ? "DELETE" : "PUT", `/v1/${props.target}/${props.id}/like`);
+      window.dispatchEvent(new CustomEvent("like-changed", {
+        detail: { target: props.target, id: props.id, liked: !before.liked, count: state.count },
+      }));
     } catch (error) {
       setState(before);
       notify(errorText(error), "error");

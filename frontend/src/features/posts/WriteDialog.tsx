@@ -31,7 +31,7 @@ export function WriteDialog() {
       <div className="mb-2 flex justify-end">
         <button className="button-quiet" onClick={() => ref.current?.close()}>Close</button>
       </div>
-      <PostComposer config={config} rating="general" draft="popup" autoFocus
+      <PostComposer config={config} rating="general" draft="post:general" autoFocus
         onPosted={(post) => {
           window.dispatchEvent(new CustomEvent("posted", { detail: post }));
           ref.current?.close();

@@ -10,13 +10,13 @@ import { ConfirmDelete } from "@/shared/ui/ConfirmDelete";
 import { apiSend, errorText } from "@/shared/api-client";
 import { RichText } from "@/shared/richtext/RichText";
 import { notify } from "@/shared/ui/toast";
-import { timeAgo } from "@/shared/ui/time";
+import { absoluteTime, timeAgo, useNow } from "@/shared/ui/time";
 import { Gallery } from "./Gallery";
 import type { Post } from "./types";
 
 const NOTICES = {
   pending: "Checking your images. Only you can see this post until that is done.",
-  held: "A moderator needs to check this post. Only you can see it until then.",
+  held: "A moderator needs to review this post. Only you can see it until then. You can still open it to check details.",
   removed: "This post is no longer available.",
 };
 
@@ -24,6 +24,7 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
   const [problem, setProblem] = useState("");
   const [confirming, setConfirming] = useState(false);
   const router = useRouter();
+  const now = useNow();
   const published = post.status === "published";
   const href = `/post?id=${post.id}`;
   const article = useRef<HTMLElement>(null);
@@ -63,7 +64,7 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-head font-bold">{post.name}</span>
-          <Link href={href} className="font-mono text-xs text-muted hover:underline"><time dateTime={post.created_at}>{timeAgo(post.created_at)}</time></Link>
+          <Link href={href} className="font-mono text-xs text-muted hover:underline"><time dateTime={post.created_at} title={absoluteTime(post.created_at)}>{timeAgo(post.created_at, now)}</time></Link>
           {post.mine && <span className="font-mono text-xs text-accent">yours</span>}
           {post.nsfw && <span className="rounded-full border border-danger px-2 font-mono text-xs text-danger">18+</span>}
         </p>

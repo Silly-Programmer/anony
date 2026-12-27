@@ -23,5 +23,7 @@ export interface Post {
 export interface FeedConfig {
   nsfw_enabled: boolean;
   max_text_length: number;
+  /** Hours back the popular feed looks, so the UI can say "last 48 h". */
+  popular_window_hours: number;
   images: { max_count: number; max_bytes: number } | null;
 }

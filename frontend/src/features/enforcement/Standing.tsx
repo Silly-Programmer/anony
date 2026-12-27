@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiGet, apiSend, errorText } from "@/shared/api-client";
 import { notify } from "@/shared/ui/toast";
+import { absoluteTime } from "@/shared/ui/time";
 
 interface Strike {
   id: string;
@@ -50,7 +51,7 @@ export function Standing() {
       <ul className="mt-2 space-y-2">
         {strikes.map((strike) => (
           <li key={strike.id}>
-            {strike.reason} · {new Date(strike.created_at).toLocaleDateString()}{" "}
+            {strike.reason} · <time dateTime={strike.created_at} title={absoluteTime(strike.created_at)}>{new Date(strike.created_at).toLocaleDateString()}</time>{" "}
             {strike.appeal ? <span className="text-muted">Appeal {strike.appeal === "open" ? "waiting" : "declined"}</span>
               : <button className="cursor-pointer underline" onClick={() => setAppealing(strike.id)}>Appeal</button>}
             {appealing === strike.id && (

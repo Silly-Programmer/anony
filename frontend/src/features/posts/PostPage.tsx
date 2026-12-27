@@ -41,6 +41,34 @@ export function PostPage() {
 
   useEffect(() => void load(), [load]);
 
+  // Bump the count on screen the moment a reply is posted, before the refetch settles.
+  useEffect(() => {
+    const onComment = (event: Event) => {
+      const postId = (event as CustomEvent<{ postId: string }>).detail.postId;
+      if (postId !== id) return;
+      setDetail((current) =>
+        current ? { ...current, post: { ...current.post, reply_count: current.post.reply_count + 1 } } : current,
+      );
+    };
+    window.addEventListener("comment-added", onComment);
+    return () => window.removeEventListener("comment-added", onComment);
+  }, [id]);
+
+  // A like on this post keeps its count fresh if the reader navigates back and forth.
+  useEffect(() => {
+    const onLike = (event: Event) => {
+      const { target, id: postId, liked, count } = (event as CustomEvent<{
+        target: "posts" | "comments"; id: string; liked: boolean; count: number;
+      }>).detail;
+      if (target !== "posts" || postId !== id) return;
+      setDetail((current) =>
+        current ? { ...current, post: { ...current.post, liked, like_count: Math.max(0, count) } } : current,
+      );
+    };
+    window.addEventListener("like-changed", onLike);
+    return () => window.removeEventListener("like-changed", onLike);
+  }, [id]);
+
   // Check again when the reader comes back to this tab, so a deletion elsewhere is noticed.
   useEffect(() => {
     const wake = () => {
@@ -76,6 +104,11 @@ export function PostPage() {
           <div className="min-w-0">
             {removed && (
               <p role="status" className="panel mb-3 text-sm text-muted">This post is no longer available. You are seeing it only because it was open when it was removed.</p>
+            )}
+            {detail.post.status === "held" && (
+              <p role="status" className="panel mb-3 text-sm text-muted">
+                This post is waiting for a moderator to review its image. No one else can see it yet. If you delete it now, it will not be reviewed.
+              </p>
             )}
             <PostItem post={removed ? { ...detail.post, status: "removed" } : detail.post} full onDeleted={() => router.push("/")} />
           </div>

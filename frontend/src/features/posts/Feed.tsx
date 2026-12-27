@@ -68,18 +68,27 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
     try {
       const page = await apiGet<Page>(`/v1/posts?sort=latest&rating=${rating}`);
       const returned = new Set(page.posts.map((p) => p.id));
+      const fresh = new Map(page.posts.map((p) => [p.id, p]));
       setPosts((current) => {
         const seen = new Set(current.map((p) => p.id));
         setIncoming((old) => {
           const incomingSeen = new Set(old.map((p) => p.id));
           return [...page.posts.filter((p) => !seen.has(p.id) && !incomingSeen.has(p.id)), ...old];
         });
+        // Refresh counters for posts still on the first page, so likes and replies
+        // made elsewhere show up without a full reload.
+        const withCounts = current.map((p) => {
+          const latest = fresh.get(p.id);
+          if (!latest) return p;
+          if (latest.like_count === p.like_count && latest.reply_count === p.reply_count) return p;
+          return { ...p, like_count: latest.like_count, reply_count: latest.reply_count };
+        });
         // Anything on screen that the server no longer returns at the top may be gone.
-        const missing = current
+        const missing = withCounts
           .slice(0, CHECK_LIMIT)
           .filter((p) => !returned.has(p.id) && p.status === "published" && !stale.current.has(p.id));
         if (missing.length) void reconcile(missing);
-        return current;
+        return withCounts;
       });
       return page.posts.some((p) => !posts.some((o) => o.id === p.id));
     } catch {
@@ -154,6 +163,36 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
     window.addEventListener("posted", add);
     return () => window.removeEventListener("posted", add);
   }, [sort, rating]);
+
+  // Liking a post (here or on its detail page) keeps the feed's copy and cache fresh.
+  useEffect(() => {
+    const onLike = (event: Event) => {
+      const { target, id: postId, liked, count } = (event as CustomEvent<{
+        target: "posts" | "comments"; id: string; liked: boolean; count: number;
+      }>).detail;
+      if (target !== "posts") return;
+      const update = (list: Post[]) =>
+        list.map((p) => (p.id === postId ? { ...p, liked, like_count: Math.max(0, count) } : p));
+      setPosts(update);
+      const entry = cache.get(id);
+      if (entry) entry.posts = update(entry.posts);
+    };
+    window.addEventListener("like-changed", onLike);
+    return () => window.removeEventListener("like-changed", onLike);
+  }, [id]);
+
+  // A reply posted on the post page bumps the count on the feed item and its cache.
+  useEffect(() => {
+    const onComment = (event: Event) => {
+      const postId = (event as CustomEvent<{ postId: string }>).detail.postId;
+      const bump = (list: Post[]) => list.map((p) => (p.id === postId ? { ...p, reply_count: p.reply_count + 1 } : p));
+      setPosts(bump);
+      const entry = cache.get(id);
+      if (entry) entry.posts = bump(entry.posts);
+    };
+    window.addEventListener("comment-added", onComment);
+    return () => window.removeEventListener("comment-added", onComment);
+  }, [id]);
   useEffect(() => void apiGet<FeedConfig>("/v1/feeds/config").then(setConfig, () => { }), []);
 
   const waiting = posts.filter((p) => p.status === "pending").map((p) => p.id).join();
@@ -217,7 +256,15 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
   return (
     <>
       <header className="card pb-4">
-        <h1 className="mb-3 font-head text-lg font-bold">{rating === "nsfw" ? "Sensitive" : sort === "latest" ? "Home" : "Popular"}</h1>
+        <h1 className="mb-3 font-head text-lg font-bold">
+          {rating === "nsfw"
+            ? "Sensitive"
+            : sort === "latest"
+              ? "Home"
+              : config?.popular_window_hours
+                ? `Popular · last ${config.popular_window_hours} h`
+                : "Popular"}
+        </h1>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search loaded posts" placeholder="Search loaded posts…" className="w-full rounded-full border border-line bg-surface px-4 py-2 text-base sm:text-sm" />
         <div className="mt-3 flex flex-wrap gap-2">
           {(Object.keys(filters) as (keyof typeof filters)[]).map((name) => (

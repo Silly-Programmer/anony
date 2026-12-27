@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LikeButton } from "@/features/reactions/LikeButton";
 import { ReportButton } from "@/features/reports/ReportButton";
 import { ConfirmDelete } from "@/shared/ui/ConfirmDelete";
@@ -8,7 +8,7 @@ import { apiSend, errorText } from "@/shared/api-client";
 import { Composer } from "@/features/composer/Composer";
 import { notify } from "@/shared/ui/toast";
 import { RichText } from "@/shared/richtext/RichText";
-import { timeAgo } from "@/shared/ui/time";
+import { absoluteTime, timeAgo, useNow } from "@/shared/ui/time";
 
 export interface Comment {
   id: string;
@@ -32,6 +32,15 @@ interface Props {
 }
 
 export function Thread(props: Props) {
+  // A like on any comment in this thread refetches, keeping liked/like_count in sync.
+  useEffect(() => {
+    const onLike = (event: Event) => {
+      const detail = (event as CustomEvent<{ target: string; id: string }>).detail;
+      if (detail.target === "comments") void props.onChange();
+    };
+    window.addEventListener("like-changed", onLike);
+    return () => window.removeEventListener("like-changed", onLike);
+  }, [props.onChange]);
   return (
     <>
       <Reply {...props} label="Write a reply" />
@@ -53,6 +62,7 @@ function Reply(props: Props & { label: string; parentId?: string; done?: () => v
         onSubmit={async (body) => {
           await apiSend("POST", `/v1/posts/${props.postId}/comments`, { body, parent_id: props.parentId });
           notify("Reply added");
+          window.dispatchEvent(new CustomEvent("comment-added", { detail: { postId: props.postId } }));
           props.done?.();
           await props.onChange();
         }}
@@ -71,6 +81,7 @@ function Item(props: Props & { comment: Comment }) {
   const [replying, setReplying] = useState(false);
   const [problem, setProblem] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const now = useNow();
 
   async function remove() {
     try {
@@ -88,7 +99,7 @@ function Item(props: Props & { comment: Comment }) {
         <p className="text-sm text-muted">
           {comment.name && <span className="mr-2 font-head font-bold text-text">{comment.name}</span>}
           {comment.op && <span className="mr-2 rounded-full border border-line px-2 font-mono text-xs text-tag" title="Wrote the post">OP</span>}
-          {timeAgo(comment.created_at)}
+          <time dateTime={comment.created_at} title={absoluteTime(comment.created_at)}>{timeAgo(comment.created_at, now)}</time>
           {comment.mine && <span className="ml-2 font-bold text-accent">Yours</span>}
         </p>
         {comment.body === null ? (

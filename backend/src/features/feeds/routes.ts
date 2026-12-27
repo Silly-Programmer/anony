@@ -38,6 +38,7 @@ export function feedRoutes(
   app.get("/api/v1/feeds/config", async () => ({
     nsfw_enabled: deps.nsfwEnabled,
     max_text_length: deps.posts.max_text_length,
+    popular_window_hours: deps.posts.popular_window_hours,
     images: uploads ? { max_count: uploads.maxImages, max_bytes: uploads.maxBytes } : null,
   }));
 
