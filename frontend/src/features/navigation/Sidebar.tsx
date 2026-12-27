@@ -4,9 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/shared/api-client";
-import { theme } from "@/theme/theme";
 
-// Add or reorder menu entries here. Icons are 24px line paths.
 const items = [
   { href: "/", label: "Home", icon: "M4 11l8-7 8 7v9h-5v-6H9v6H4z" },
   { href: "/popular", label: "Popular", icon: "M9 4L7 20M17 4l-2 16M4 9h16M3 15h16" },
@@ -24,8 +22,9 @@ export function Sidebar() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-screen md:w-20 lg:w-(--sidebar) lg:px-[calc(var(--gutter)*0.75)] lg:pt-5 md:shrink-0 md:flex-col md:border-t-0 md:border-r md:bg-transparent md:p-4"
     >
-      <Link href="/" className="hidden items-center gap-2 px-2 py-2 font-head text-2xl font-bold lg:flex">
-        <span className="size-3 bg-accent" />{theme.appName}
+      <Link href="/" className="hidden items-center gap-2 px-2 py-2 lg:flex" aria-label="Chalk, home">
+        <img src="/logo.svg" alt="" width={36} height={36} className="size-9" />
+        <span className="font-head text-2xl font-bold tracking-tight text-text">Chalk<span className="text-tag">.</span></span>
         <span className="ml-auto font-mono text-xs text-tag">ANON</span>
       </Link>
       <ul className="flex justify-around md:mt-4 md:block md:space-y-1">

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { LikeButton } from "@/features/reactions/LikeButton";
 import { ReportButton } from "@/features/reports/ReportButton";
 import { Icon } from "@/shared/ui/Icon";
@@ -17,7 +17,7 @@ import type { Post } from "./types";
 const NOTICES = {
   pending: "Checking your images. Only you can see this post until that is done.",
   held: "A moderator needs to check this post. Only you can see it until then.",
-  removed: "A moderator or the automatic check removed this post. Other people can’t see it.",
+  removed: "This post is no longer available.",
 };
 
 export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; onDeleted: () => void; full?: boolean; rank?: number; moved?: boolean }) {
@@ -26,6 +26,19 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
   const router = useRouter();
   const published = post.status === "published";
   const href = `/post?id=${post.id}`;
+  const article = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    // Lets the feed know which posts are currently on screen.
+    const node = article.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (seen) => node.dispatchEvent(new CustomEvent("post-visibility", { detail: seen[0]?.isIntersecting ?? false, bubbles: true })),
+      { threshold: 0.1 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   async function remove() {
     try {
@@ -45,7 +58,7 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
   }
 
   return (
-    <article className="card flex gap-3 pt-4 pb-2 sm:gap-4 sm:pt-5">
+    <article ref={article} data-post-id={post.id} className="card flex gap-3 pt-4 pb-2 sm:gap-4 sm:pt-5">
       {rank && <span className={`font-mono text-sm ${rank === 1 ? "text-accent" : "text-muted"}`}>{String(rank).padStart(2, "0")}</span>}
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">

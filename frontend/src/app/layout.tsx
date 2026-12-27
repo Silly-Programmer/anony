@@ -15,7 +15,17 @@ const body = Instrument_Sans({ subsets: ["latin"], variable: "--font-body" });
 const heading = Space_Grotesk({ subsets: ["latin"], variable: "--font-heading" });
 const meta = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-meta" });
 
-export const metadata: Metadata = { title: theme.appName, description: "A social network without accounts." };
+export const metadata: Metadata = {
+  title: { default: "Chalk.", template: "%s · Chalk" },
+  description: "A social network without accounts.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
+};
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

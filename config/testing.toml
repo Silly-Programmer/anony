@@ -1,5 +1,0 @@
-[security]
-public_origin = "http://localhost:3000"
-
-[log]
-level = "warn"

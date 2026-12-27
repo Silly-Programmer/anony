@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { parse } from "smol-toml";
 import { z } from "zod";
 
-export type Environment = "development" | "testing" | "production";
+export type Environment = "development" | "production";
 type Table = Record<string, unknown>;
 
 /** Unset means development. A typo is an error, never a silent fallback. */
 export function parseEnvironment(value: string | undefined): Environment {
   if (value === undefined) return "development";
-  if (value === "development" || value === "testing" || value === "production") return value;
+  if (value === "development" || value === "production") return value;
   throw new Error(`unknown APP_ENV '${value}'`);
 }
 

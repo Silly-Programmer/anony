@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiGet } from "@/shared/api-client";
+import { apiGet, ApiError } from "@/shared/api-client";
 import { ErrorState, PostSkeletons } from "@/shared/ui/states";
 import { PostComposer } from "./PostComposer";
 import { PostItem } from "./PostItem";
@@ -12,7 +12,6 @@ interface Page {
   next_cursor: string | null;
 }
 
-// Search and filters work on the posts already loaded.
 const filters = {
   All: () => true,
   Yours: (post: Post) => post.mine,
@@ -20,8 +19,12 @@ const filters = {
   Replied: (post: Post) => post.reply_count > 0,
 };
 
-// What each feed showed last, so coming back from a post keeps your place.
 const cache = new Map<string, { posts: Post[]; next: string | null; y: number; at: number }>();
+
+const POLL_BASE_MS = 15_000;
+const POLL_MAX_MS = 180_000;
+// How many of the newest on-screen posts to re-check when something disappeared.
+const CHECK_LIMIT = 20;
 
 export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular"; rating?: "general" | "nsfw" }) {
   const id = `${rating}:${sort}`;
@@ -37,6 +40,11 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
   const more = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<keyof typeof filters>("All");
+  const [incoming, setIncoming] = useState<Post[]>([]);
+  // Ids currently intersecting the viewport, so removed posts are not yanked from under the reader.
+  const visible = useRef(new Set<string>());
+  // Posts flagged removed while on screen; dropped once they scroll away.
+  const stale = useRef(new Set<string>());
 
   const load = useCallback(
     async (cursor?: string) => {
@@ -54,6 +62,58 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
     [sort, rating],
   );
 
+  // Pull the top of the feed: collect unseen posts, and drop posts that are gone.
+  const pollForNewer = useCallback(async () => {
+    if (sort !== "latest") return false;
+    try {
+      const page = await apiGet<Page>(`/v1/posts?sort=latest&rating=${rating}`);
+      const returned = new Set(page.posts.map((p) => p.id));
+      setPosts((current) => {
+        const seen = new Set(current.map((p) => p.id));
+        setIncoming((old) => {
+          const incomingSeen = new Set(old.map((p) => p.id));
+          return [...page.posts.filter((p) => !seen.has(p.id) && !incomingSeen.has(p.id)), ...old];
+        });
+        // Anything on screen that the server no longer returns at the top may be gone.
+        const missing = current
+          .slice(0, CHECK_LIMIT)
+          .filter((p) => !returned.has(p.id) && p.status === "published" && !stale.current.has(p.id));
+        if (missing.length) void reconcile(missing);
+        return current;
+      });
+      return page.posts.some((p) => !posts.some((o) => o.id === p.id));
+    } catch {
+      // A failed poll is not worth a notice; the next one will try again.
+    }
+    return false;
+  }, [sort, rating, posts]);
+
+  // Ask the server about each missing post. 404 means it is gone.
+  const reconcile = useCallback(async (missing: Post[]) => {
+    const gone = new Set<string>();
+    await Promise.all(
+      missing.map(async (post) => {
+        try {
+          await apiGet<{ post: Post }>(`/v1/posts/${post.id}`);
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) gone.add(post.id);
+        }
+      }),
+    );
+    if (!gone.size) return;
+    setPosts((current) =>
+      current.flatMap((p) => {
+        if (!gone.has(p.id)) return [p];
+        if (visible.current.has(p.id)) {
+          // Keep it on screen with a notice; it will be dropped once scrolled away.
+          stale.current.add(p.id);
+          return [{ ...p, status: "removed" as const }];
+        }
+        return [];
+      }),
+    );
+  }, []);
+
   useEffect(() => {
     if (!saved) void load();
     else requestAnimationFrame(() => window.scrollTo(0, saved.y));
@@ -61,14 +121,31 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
   useEffect(() => {
     if (!loading) cache.set(id, { posts, next, y: cache.get(id)?.y ?? 0, at: Date.now() });
   }, [id, posts, next, loading]);
-  // Older posts load as the button comes near; it stays for keyboards and old browsers.
   useEffect(() => {
     if (!more.current || !next || loading || problem !== null) return;
     const watcher = new IntersectionObserver((seen) => seen[0]?.isIntersecting && void load(next), { rootMargin: "600px" });
     watcher.observe(more.current);
     return () => watcher.disconnect();
   }, [next, loading, problem, load]);
-  // Posts written in the pop-up composer.
+  // Visibility of each post, bubbled up from PostItem.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<boolean>;
+      const article = custom.target as HTMLElement;
+      const postId = article.closest("article")?.dataset.postId;
+      if (!postId) return;
+      if (custom.detail) visible.current.add(postId);
+      else {
+        visible.current.delete(postId);
+        if (stale.current.has(postId)) {
+          stale.current.delete(postId);
+          setPosts((current) => current.filter((p) => p.id !== postId));
+        }
+      }
+    };
+    window.addEventListener("post-visibility", handler);
+    return () => window.removeEventListener("post-visibility", handler);
+  }, []);
   useEffect(() => {
     const add = (event: Event) => {
       const post = (event as CustomEvent<Post>).detail;
@@ -77,9 +154,8 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
     window.addEventListener("posted", add);
     return () => window.removeEventListener("posted", add);
   }, [sort, rating]);
-  useEffect(() => void apiGet<FeedConfig>("/v1/feeds/config").then(setConfig, () => {}), []);
+  useEffect(() => void apiGet<FeedConfig>("/v1/feeds/config").then(setConfig, () => { }), []);
 
-  // While your own images are being checked, ask again for those posts only.
   const waiting = posts.filter((p) => p.status === "pending").map((p) => p.id).join();
   useEffect(() => {
     if (!waiting) return;
@@ -94,6 +170,48 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
     return () => clearInterval(timer);
   }, [waiting]);
 
+  useEffect(() => {
+    if (sort !== "latest") return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = POLL_BASE_MS;
+    const schedule = () => {
+      if (stopped) return;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (document.visibilityState !== "visible" || navigator.onLine === false) return schedule();
+        const found = await pollForNewer();
+        delay = found ? POLL_BASE_MS : Math.min(delay * 2, POLL_MAX_MS);
+        schedule();
+      }, delay);
+    };
+    const wake = () => {
+      if (document.visibilityState !== "visible" || navigator.onLine === false) return;
+      delay = POLL_BASE_MS;
+      void pollForNewer().finally(schedule);
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("focus", wake);
+    schedule();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("focus", wake);
+    };
+  }, [sort, pollForNewer]);
+
+  const showIncoming = () => {
+    setPosts((old) => {
+      const seen = new Set(old.map((p) => p.id));
+      return [...incoming.filter((p) => !seen.has(p.id)), ...old];
+    });
+    setIncoming([]);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const shown = posts.filter((p) => filters[filter](p) && p.body.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -107,13 +225,14 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
           ))}
         </div>
       </header>
+      {incoming.length > 0 && (
+        <button type="button" onClick={showIncoming} className="button sticky top-2 z-20 mx-auto mb-3 flex w-max items-center gap-2 shadow-lg" aria-live="polite">
+          {incoming.length === 1 ? "1 new post" : `${incoming.length} new posts`}
+        </button>
+      )}
       {sort === "latest" && config && (
         <div className="card py-4">
-          <PostComposer
-            config={config}
-            rating={rating}
-            onPosted={(post) => setPosts((old) => [post, ...old])}
-          />
+          <PostComposer config={config} rating={rating} onPosted={(post) => setPosts((old) => [post, ...old])} />
         </div>
       )}
       <div onClickCapture={() => { const entry = cache.get(id); if (entry) entry.y = window.scrollY; }}>

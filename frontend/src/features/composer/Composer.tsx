@@ -6,6 +6,8 @@ import { applyFormat, type Format } from "@/shared/richtext/format";
 import { RichText } from "@/shared/richtext/RichText";
 import { readDraft, saveDraft } from "./drafts";
 
+export class CancelError extends Error { constructor() { super("cancelled"); } }
+
 const TOOLS: Array<[Format, ReactNode, string]> = [
   ["bold", <b key="b">B</b>, "Bold (Ctrl+B)"],
   ["italic", <i key="i">I</i>, "Italic (Ctrl+I)"],
@@ -77,7 +79,7 @@ export function Composer(props: {
       write("");
       setPreview(false);
     } catch (error) {
-      setProblem(errorText(error));
+      if (!(error instanceof CancelError)) setProblem(errorText(error));
     }
     setBusy(false);
   }
