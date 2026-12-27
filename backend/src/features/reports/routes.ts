@@ -13,7 +13,7 @@ import * as media from "../uploads/index.ts";
 import type { ReportsSettings } from "./config.ts";
 import * as repository from "./repository.ts";
 
-// These jump the queue and are never treated as ordinary adult content (SECURITY.md).
+// These jump the queue and are never treated as ordinary adult content.
 const URGENT = ["child_safety", "intimate_image", "illegal"];
 
 const target = { target_type: z.enum(["post", "comment"]), target_id: z.uuid() };

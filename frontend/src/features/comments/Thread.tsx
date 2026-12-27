@@ -152,6 +152,7 @@ function Item(props: Props & View & { comment: Comment }) {
     try {
       await apiSend("DELETE", `/v1/comments/${comment.id}`);
       notify("Reply deleted");
+      window.dispatchEvent(new CustomEvent("comment-removed", { detail: { postId: props.postId } }));
       await props.onChange();
     } catch (error) {
       setProblem(errorText(error));

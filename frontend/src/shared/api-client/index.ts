@@ -57,13 +57,29 @@ const networkError = (timedOut: boolean) =>
   : timedOut ? new ApiError(0, "timeout", "The server took too long to answer.")
   : new ApiError(0, "unreachable", "The server is not reachable right now.");
 
+// How many requests have been waiting more than a few seconds.
+let waiting = 0;
+function markSlow(change: number) {
+  waiting += change;
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("server-slow", { detail: waiting > 0 }));
+}
+
 async function call<T>(path: string, init: RequestInit): Promise<T> {
   const headers = { ...(init.headers as Record<string, string>), ...(isOptedIn() ? { "x-nsfw-ok": "1" } : {}) };
   let response: Response;
+  let slow = false;
+  const timer = setTimeout(() => {
+    slow = true;
+    markSlow(1);
+  }, 5000);
   try {
-    response = await fetch(`/api${path}`, { ...init, headers, signal: AbortSignal.timeout(30_000) });
+    // Long enough for a sleeping server to wake.
+    response = await fetch(`/api${path}`, { ...init, headers, signal: AbortSignal.timeout(90_000) });
   } catch (error) {
     throw networkError((error as Error).name === "TimeoutError");
+  } finally {
+    clearTimeout(timer);
+    if (slow) markSlow(-1);
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) throw failure(response.status, body, Number(response.headers.get("retry-after")));

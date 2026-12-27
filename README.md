@@ -1,58 +1,52 @@
 # Anonymous
 
-A social network without accounts: formatted text posts with images, replies, likes, random names, an 18+ section, automatic image checks and a review page.
+A social network without accounts, built as a college study project. Text posts with formatting, replies, likes, random names, reports, strikes and appeals, and an admin page. Images and an 18+ section work in development only.
 
 ## Run it
 
-Needs Node 22.18 or newer, a Neon database and a private S3-compatible bucket (such as Tigris). No Docker, no Rust.
+Needs Node 22.18 or newer and a PostgreSQL database (Neon works). Images also need a private S3-compatible bucket.
 
 ```bash
-npm run setup     # installs packages, creates .env and fills the secrets
-# now put DATABASE_URL and the three S3_ values in .env
-npm run dev       # API (with image checks) and website together
+npm run setup     # installs packages, creates .env, fills IDENTITY_SECRET
+# put DATABASE_URL (and the three S3_ values) in .env
+npm run dev       # API and website together
 ```
 
-Open http://localhost:3000 (not `127.0.0.1`, which the API refuses for writes). Database migrations run by themselves in development.
+Open http://localhost:3000. Migrations run by themselves in development. To run without a bucket, add `APP__UPLOADS__ENABLED=false` to `.env`.
 
-- `S3_BUCKET_URL` is the bucket's full address, such as `https://your-bucket.t3.storage.dev`. No CORS rules are needed.
-- To run without images, set `APP__UPLOADS__ENABLED=false` in `.env`.
+## Admin
 
-## Formatting
+```bash
+npm run admin:create --prefix backend -- yourname
+```
 
-`**bold**` `*italic*` `__underline__` `~~strike~~` `||spoiler||` `==highlight==` `^superscript^` `` `code` ``, `# heading`, `> quote`, `- list`, `1. list`, ``` code blocks, `---`, `[text](https://…)`. The toolbar types these for you; Ctrl+B, I and U work too.
+It asks for a password (12+ characters) and prints a key for an authenticator app. Sign in at `/admin`. Run it again to reset either one.
 
-## Images
+## Checks
 
-Images sort themselves. The model (NSFWJS, inside the npm package) scores two things: `explicit` (nudity or sex) and `adult` (explicit plus suggestive).
+There are no automated tests. Before pushing:
 
-| Score | Result |
-|---|---|
-| `explicit` above 0.6 | not published anywhere |
-| otherwise `adult` above 0.5 | post goes to the 18+ section |
-| otherwise | stays where it was posted |
+```bash
+npm run typecheck --prefix backend
+npm run typecheck --prefix frontend
+```
 
-Change `block_above` and `adult_above` in `config/default.toml`. Only images that fail to process are held for you. Set `nsfw_images_need_review = true` to approve every 18+ image yourself.
-
-Uploads and the 18+ section are refused in production until known-abuse hash matching exists (SECURITY.md).
+Then try by hand: post, reply, like, report, remove with a strike, appeal, and admin sign-in.
 
 ## Where things are
 
 | To change | Look in |
 |---|---|
-| Ordinary settings | `config/*.toml`, or `APP__SECTION__KEY` in `.env` |
+| Limits and feature switches | `config/*.toml`, or `APP__SECTION__KEY` in `.env` |
 | A backend feature | `backend/src/features/<name>/` |
-| Image rules | `backend/src/features/moderation/policy.ts` |
-| Random names | `backend/src/features/posts/names.ts` |
-| The model and image processing | `backend/src/features/moderation/engine/` |
-| Website features | `frontend/src/features/<name>/` |
-| Text formatting | `frontend/src/shared/richtext/` |
+| A website feature | `frontend/src/features/<name>/` |
 | Colours and fonts | `frontend/src/theme/theme.ts` |
+| Rules page text | `frontend/src/app/rules/page.tsx` |
+| Text formatting | `frontend/src/shared/richtext/` |
+| Random names | `backend/src/features/posts/names.ts` |
 
-## Admin sign-in
+## Formatting in posts
 
-```bash
-npm install --prefix backend
-npm run admin:create --prefix backend -- yourname
-```
+`**bold**` `*italic*` `__underline__` `~~strike~~` `||spoiler||` `==highlight==` `^superscript^` `` `code` ``, `# heading`, `> quote`, `- list`, `1. list`, code blocks, `---` and `[text](https://…)`.
 
-It reads `DATABASE_URL` from `.env`, asks for a password (12+ characters) and prints a key for an authenticator app. Then start the app and sign in at `/admin`. Run it again to reset a password or a lost authenticator.
+More: [API](API.md) · [Architecture](ARCHITECTURE.md) · [Database](DATABASE.md) · [Deployment](DEPLOYMENT.md) · [Status](PROJECT_STATUS.md)

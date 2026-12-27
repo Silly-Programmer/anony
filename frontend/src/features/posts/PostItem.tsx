@@ -48,6 +48,7 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
     try {
       await apiSend("DELETE", `/v1/posts/${post.id}`);
       notify("Post deleted");
+      window.dispatchEvent(new CustomEvent("post-deleted", { detail: { postId: post.id } }));
       onDeleted();
     } catch (error) {
       setProblem(errorText(error));

@@ -1,14 +1,16 @@
-# Project status (27 December 2026)
+# Status (27 December 2026)
 
-## Completed
-- Phases 0 to 4. Phase 5, and Phase 6 with a user-experience pass: **awaiting approval.**
-- UX: drafts, upload on selection with progress and retry, drag and paste, pop-up composer, error, offline and loading states, automatic loading of older posts, kept scroll position.
-- Phase 6: strikes, pauses, appeals, admin sign-in with TOTP, audit log, 180-day preservation.
+## Built
+Anonymous identity, posts, replies, likes, feeds, reports, strikes and appeals, admin sign-in, audit log, alerts, image checks (development only), Rules page.
 
-## Known issues
-- Thresholds are uncalibrated. The API uses about 430 MB with the model loaded.
-- Chosen images are not part of a saved draft.
-- Rate limits are in memory. No Content Security Policy, no linter.
+## Not done
+- Not deployed yet.
+- No automated tests (removed by choice).
+- Image thresholds not calibrated; uploads and 18+ stay off in production.
+- No complaint contact published.
+- "Liked" filters only the posts already loaded.
+- Closing the composer keeps image previews in memory until reload.
+- The paused-visitor check still sits in `app.ts`.
 
-## Next step
-Try Phase 6 with real services, then Phase 7.
+## Next
+Deploy the text-only version and check it by hand.

@@ -6,9 +6,9 @@ export const feedsSchema = z.strictObject({
   nsfw_feed_enabled: z.boolean(),
 });
 
-/** Launch gate (SECURITY.md): operated from India, so production refuses an NSFW feed. */
+/** Launch gate: operated from India, so production refuses an NSFW feed. */
 export function validateFeeds(config: z.infer<typeof feedsSchema>, environment: Environment): void {
   if (environment === "production" && config.nsfw_feed_enabled) {
-    throw new Error("feeds.nsfw_feed_enabled cannot be true in production (see SECURITY.md)");
+    throw new Error("feeds.nsfw_feed_enabled cannot be true in production");
   }
 }

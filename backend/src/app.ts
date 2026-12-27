@@ -17,6 +17,7 @@ import { reactionRoutes, reactionsSchema } from "./features/reactions/index.ts";
 import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
 import { createS3Storage, type ObjectStorage } from "./core/storage.ts";
 import { createEngine, createModeration, moderationRoutes, moderationSchema, type Classifier, type Engine } from "./features/moderation/index.ts";
+import { registerAlerts } from "./features/alerts/index.ts";
 import { erasePosts } from "./features/erasure/index.ts";
 import { healthRoutes } from "./features/health/index.ts";
 import { createUploads, uploadRoutes, uploadsSchema, validateUploads } from "./features/uploads/index.ts";
@@ -52,6 +53,7 @@ export function loadSettings(environment: Environment, vars: NodeJS.ProcessEnv):
 }
 
 export interface AppSecrets {
+  alertWebhookUrl?: string;
   security: SecurityOptions;
   identity: IdentitySecrets;
   /** Needed only when uploads are enabled. */
@@ -89,6 +91,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
     if (reply.statusCode < 300 && ["DELETE /api/v1/posts/:id", "POST /api/v1/admin/decisions"].includes(route)) await cleanUp();
   });
   registerSecurity(app, secrets.security);
+  registerAlerts(app, secrets.alertWebhookUrl, secrets.security.public_origin);
   healthRoutes(app, pool);
   if (settings.anonymous_identity.enabled) {
     const identity = createIdentity({

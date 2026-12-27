@@ -19,6 +19,7 @@ if (command === "migrate") {
 } else {
   // Checked before anything starts, so a missing secret fails loudly. "migrate" needs none.
   const secrets = {
+    alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || undefined,
     security: loadSecurity(settings.security, environment, process.env),
     identity: loadIdentitySecrets(environment, process.env),
     uploads: loadUploadSecrets(settings, process.env),

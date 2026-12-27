@@ -1,26 +1,33 @@
 # Deployment
 
-Not deployed yet; that is Phase 9. The plan is in ARCHITECTURE.md, sections 2 and 4.
+Text only: Neon (database), Render (API), Cloudflare Pages (site). Free plans change, so check them when you sign up.
 
-| Variable | Needed | Purpose |
+1. Push to GitHub. `.env` must not be committed.
+2. Create a Neon project for production. Put its connection string in `.env`, run the two commands below, then restore your development value.
+   ```bash
+   npm run migrate --prefix backend
+   npm run admin:create --prefix backend -- yourname
+   ```
+3. Make two secrets, each with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+4. Render: new web service, Docker, Dockerfile path `backend/Dockerfile`, root directory empty, health check `/api/healthz`.
+5. Cloudflare Pages: root directory `frontend`, build command `npm run build`, output `out`.
+6. Test the live site: post, reply, like, report, remove, appeal, admin sign-in.
+
+| Variable | Where | Purpose |
 |---|---|---|
-| `DATABASE_URL` | yes | Application connection (pooled on Neon) |
-| `APP_ENV` | yes in production | `production` (set in the Docker image) |
-| `CONFIG_DIR` | no | Defaults to `config` |
-| `IDENTITY_SECRET` | yes in production | Signs visitor cookies, 32+ characters |
-| `PROXY_SECRET` | yes in production | Proves a request came through our proxy, 32+ characters |
-| `APP__SECURITY__PUBLIC_ORIGIN` | yes in production | The site's `https://` address |
-| `IDENTITY_SECRET_PREVIOUS` | no | Only during rotation |
-| `S3_BUCKET_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | with uploads | Private bucket |
-| `S3_REGION` | no | Defaults to `auto` (Tigris); set it for providers that need a region |
-| `PORT` | no | Used if `APP__SERVER__PORT` is unset |
+| `DATABASE_URL` | Render | Pooled Neon connection |
+| `IDENTITY_SECRET` | Render | Signs visitor cookies |
+| `PROXY_SECRET` | Render and Pages | Same value on both |
+| `APP__SECURITY__PUBLIC_ORIGIN` | Render | The site's `https://` address |
+| `ALERT_WEBHOOK_URL` | Render, optional | Report and appeal alerts |
+| `API_ORIGIN` | Pages | The API's `https://` address |
+| `IDENTITY_SECRET_PREVIOUS` | Render, rarely | Only while changing the secret |
 
-Production does not migrate on start: run `npm run migrate` (in the container: `node src/main.ts migrate`) first. Point health checks at `/api/healthz`.
+## Good to know
 
-## Proxy (Cloudflare Pages)
-
-Root directory `frontend`, build command `npm run build`, output `out`. The `functions/` folder is picked up from the root directory. Set two variables on the Pages project: `API_ORIGIN` (the API's `https://` address) and `PROXY_SECRET` (same as on the API, stored as a secret).
-
-## Image checks
-
-They run inside the API, with the model in its own thread. No second service. Uploads are refused in production, so the model is not loaded there.
+- Production does not migrate on start. Run `migrate` yourself after adding a migration.
+- The Docker image has no scripts, so create admins from your computer.
+- A free Render service sleeps when idle; the site shows "Waking the server".
+- Neon's free restore window is short. Export a backup now and then.
+- Posting refused on the live site usually means `APP__SECURITY__PUBLIC_ORIGIN` does not match the address.
+- Security headers come from `frontend/public/_headers`.

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiGet, ApiError } from "@/shared/api-client";
 import { ErrorState, PostSkeletons } from "@/shared/ui/states";
+import { cache } from "./feedCache";
 import { PostComposer } from "./PostComposer";
 import { PostItem } from "./PostItem";
 import type { FeedConfig, Post } from "./types";
@@ -18,8 +19,6 @@ const filters = {
   Liked: (post: Post) => post.liked,
   Replied: (post: Post) => post.reply_count > 0,
 };
-
-const cache = new Map<string, { posts: Post[]; next: string | null; y: number; at: number }>();
 
 const POLL_BASE_MS = 15_000;
 const POLL_MAX_MS = 180_000;
@@ -80,8 +79,8 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
         const withCounts = current.map((p) => {
           const latest = fresh.get(p.id);
           if (!latest) return p;
-          if (latest.like_count === p.like_count && latest.reply_count === p.reply_count) return p;
-          return { ...p, like_count: latest.like_count, reply_count: latest.reply_count };
+          if (latest.like_count === p.like_count && latest.reply_count === p.reply_count && latest.liked === p.liked) return p;
+          return { ...p, like_count: latest.like_count, reply_count: latest.reply_count, liked: latest.liked };
         });
         // Anything on screen that the server no longer returns at the top may be gone.
         const missing = withCounts
@@ -174,12 +173,10 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
       const update = (list: Post[]) =>
         list.map((p) => (p.id === postId ? { ...p, liked, like_count: Math.max(0, count) } : p));
       setPosts(update);
-      const entry = cache.get(id);
-      if (entry) entry.posts = update(entry.posts);
     };
     window.addEventListener("like-changed", onLike);
     return () => window.removeEventListener("like-changed", onLike);
-  }, [id]);
+  }, []);
 
   // A reply posted on the post page bumps the count on the feed item and its cache.
   useEffect(() => {
@@ -187,12 +184,10 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
       const postId = (event as CustomEvent<{ postId: string }>).detail.postId;
       const bump = (list: Post[]) => list.map((p) => (p.id === postId ? { ...p, reply_count: p.reply_count + 1 } : p));
       setPosts(bump);
-      const entry = cache.get(id);
-      if (entry) entry.posts = bump(entry.posts);
     };
     window.addEventListener("comment-added", onComment);
     return () => window.removeEventListener("comment-added", onComment);
-  }, [id]);
+  }, []);
   useEffect(() => void apiGet<FeedConfig>("/v1/feeds/config").then(setConfig, () => { }), []);
 
   const waiting = posts.filter((p) => p.status === "pending").map((p) => p.id).join();

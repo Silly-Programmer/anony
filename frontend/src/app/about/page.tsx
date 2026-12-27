@@ -53,6 +53,7 @@ export default function Page() {
 
       <section className="panel space-y-2">
         <h2 className="font-head font-bold">Rules and reporting</h2>
+        <p className="text-sm"><Link href="/rules" className="text-accent underline">Full rules and privacy</Link></p>
         <p className="text-sm text-muted">
           Never share anyone's private images, or anything involving minors. Report it at once — those
           reports jump the queue and hide the content until a moderator looks.
