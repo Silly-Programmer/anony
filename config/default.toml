@@ -53,6 +53,8 @@ per_minute = 60
 [reports]
 enabled = true
 per_hour = 10
+# Distinct reporters required before an urgent report hides content automatically.
+hide_after = 3
 
 [uploads]
 enabled = false

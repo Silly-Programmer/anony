@@ -16,6 +16,15 @@ export async function insert(db: Pool | PoolClient, target: Target, reporterId: 
 }
 
 /** An admin has already looked at this and kept it, so another report must not hide it again. */
+/** Number of distinct visitors who have reported this target. */
+export async function distinctReporters(db: Pool | PoolClient, target: Target): Promise<number> {
+  const result = await db.query<{ n: number }>(
+    "SELECT count(DISTINCT reporter_id)::int AS n FROM reports WHERE target_type = $1 AND target_id = $2",
+    [target.target_type, target.target_id],
+  );
+  return result.rows[0]?.n ?? 0;
+}
+
 export async function wasDismissed(db: PoolClient, target: Target): Promise<boolean> {
   const result = await db.query("SELECT 1 FROM reports WHERE target_type = $1 AND target_id = $2 AND state = 'dismissed' LIMIT 1", [
     target.target_type, target.target_id,

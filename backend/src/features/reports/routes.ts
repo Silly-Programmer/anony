@@ -39,8 +39,11 @@ export function reportRoutes(
     const urgent = URGENT.includes(input.category);
     await transaction(pool, async (client) => {
       const added = await repository.insert(client, input, visitor.id, input.category, urgent);
-      // Urgent reports hide the content at once; an admin then removes or restores it.
+      // Urgent reports hide the content once enough distinct reporters agree; a single
+      // report can no longer empty the feed. Duplicate reporters are already ignored above.
       if (!added || !urgent || (await repository.wasDismissed(client, input))) return;
+      const reporters = await repository.distinctReporters(client, input);
+      if (reporters < settings.hide_after) return;
       if (input.target_type === "post") return posts.hide(client, input.target_id);
       const postId = await comments.hide(client, input.target_id);
       if (postId) await posts.adjustReplies(client, postId, -1);
