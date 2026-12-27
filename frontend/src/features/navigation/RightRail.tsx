@@ -10,7 +10,7 @@ export function RightRail() {
       <section className="panel">
         <h2 className="font-head font-bold">Go to</h2>
         <div className="mt-3 flex flex-wrap gap-2 font-mono text-xs">
-          {[["/", "#latest"], ["/popular", "#popular"], ["/about", "#privacy"]].map(([href, label]) => (
+          {[["/", "#latest"], ["/popular", "#popular"], ["/about", "#about"]].map(([href, label]) => (
             <Link key={href} href={href} className="rounded-full border border-line bg-bg px-3 py-1">{label}</Link>
           ))}
         </div>

@@ -12,13 +12,13 @@ const items = [
   { href: "/popular", label: "Popular", icon: "M9 4L7 20M17 4l-2 16M4 9h16M3 15h16" },
   { href: "/nsfw", label: "18+", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM6 6l12 12" },
   { href: "/settings", label: "Settings", icon: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4" },
-  { href: "/about", label: "Privacy", icon: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z" },
+  { href: "/about", label: "About", icon: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z" },
 ];
 
 export function Sidebar() {
   const path = usePathname().replace(/(.)\/$/, "$1");
   const [nsfw, setNsfw] = useState(false);
-  useEffect(() => void apiGet<{ nsfw_enabled: boolean }>("/v1/feeds/config").then((c) => setNsfw(c.nsfw_enabled), () => {}), []);
+  useEffect(() => void apiGet<{ nsfw_enabled: boolean }>("/v1/feeds/config").then((c) => setNsfw(c.nsfw_enabled), () => { }), []);
   return (
     <nav
       aria-label="Main"
