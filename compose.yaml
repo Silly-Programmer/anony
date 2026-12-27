@@ -28,7 +28,6 @@ services:
       # Throwaway values so identities survive a restart on your machine. Never reuse them.
       IDENTITY_SECRET: local-development-only-identity-secret
       IP_HASH_SECRET: local-development-only-ip-hash-secret
-      ADMIN_TOKEN: local-development-only-admin-token
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       db:

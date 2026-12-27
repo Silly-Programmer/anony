@@ -1,3 +1,4 @@
+import { adminCookie } from "./admin.ts";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import pg from "pg";
@@ -8,7 +9,6 @@ import { loadIdentitySecrets } from "../src/features/anonymous_identity/index.ts
 
 const url = process.env.TEST_DATABASE_URL;
 const db = { skip: !url && "set TEST_DATABASE_URL" };
-const ADMIN = "t".repeat(32);
 let sql: pg.Client;
 let pool: pg.Pool;
 let app: ReturnType<typeof buildApp>;
@@ -29,7 +29,6 @@ beforeEach(async () => {
   app = buildApp(settings, pool, {
     security: loadSecurity(settings.security, "testing", {}),
     identity: loadIdentitySecrets("testing", {}),
-    adminToken: ADMIN,
   });
 });
 after(async () => {
@@ -146,7 +145,7 @@ test("reports reach the admin, urgent first, and removal hides the post", db, as
   await bob("POST", "/reports", { target_type: "post", target_id: ordinary, category: "spam" });
   await bob("POST", "/reports", { target_type: "post", target_id: serious, category: "child_safety" });
   assert.equal((await admin("GET", "/admin/reports")).status, 404);
-  const auth = { authorization: `Bearer ${ADMIN}` };
+  const auth = { cookie: await adminCookie(app, pool) };
   const queue = (await admin("GET", "/admin/reports", undefined, auth)).body.reports;
   assert.equal(queue[0].target_id, serious);
   assert.equal(queue[0].content.body, "serious");

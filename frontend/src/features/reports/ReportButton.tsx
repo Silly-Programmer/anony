@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Icon } from "@/shared/ui/Icon";
 import { apiSend, errorText } from "@/shared/api-client";
+import { notify } from "@/shared/ui/toast";
 
 const reasons = {
   child_safety: "Child safety",
@@ -22,7 +23,7 @@ export function ReportButton(props: { type: "post" | "comment"; id: string }) {
       await apiSend("POST", "/v1/reports", { target_type: props.type, target_id: props.id, category });
       setMessage("Reported");
     } catch (error) {
-      setMessage(errorText(error));
+      notify(errorText(error), "error");
     }
   }
 

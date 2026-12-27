@@ -60,6 +60,17 @@ per_hour = 30
 # How long an image link works before the browser must reload the page.
 url_expiry_seconds = 3600
 
+[admin_auth]
+session_minutes = 120
+logins_per_15_minutes = 5
+
+[enforcement]
+strike_expiry_days = 90
+# Pause for the 1st, 2nd, 3rd... strike, in hours. 0 = warning. The last value repeats.
+pause_hours = [0, 0, 24, 168, 720]
+# Content an admin removes is kept this long, restricted, then erased.
+preserve_days = 180
+
 [moderation]
 enabled = true
 # The image model. "MobileNetV2" is smaller if memory is tight.

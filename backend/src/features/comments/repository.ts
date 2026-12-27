@@ -52,10 +52,6 @@ export async function softDelete(client: PoolClient, id: string, authorId: strin
   return result.rows[0]?.post_id ?? null;
 }
 
-export async function remove(client: PoolClient, id: string): Promise<string | null> {
-  const result = await client.query(`UPDATE comments SET status = 'removed' WHERE id = $1 AND ${VISIBLE} RETURNING post_id`, [id]);
-  return result.rows[0]?.post_id ?? null;
-}
 
 export async function countLikes(client: PoolClient, id: string, by: number): Promise<string | null> {
   const result = await client.query(
@@ -65,13 +61,43 @@ export async function countLikes(client: PoolClient, id: string, by: number): Pr
   return result.rows[0]?.post_id ?? null;
 }
 
-export async function forModeration(pool: Pool, id: string): Promise<{ body: string; status: string; post_id: string } | null> {
-  const result = await pool.query("SELECT body, status, post_id FROM comments WHERE id = $1", [id]);
-  return result.rows[0] ?? null;
-}
 
 /** Who is called what in one thread, so a person keeps one name there. */
 export async function names(client: PoolClient, postId: string): Promise<Array<{ author_id: string | null; author_name: string }>> {
   const result = await client.query("SELECT DISTINCT author_id, author_name FROM comments WHERE post_id = $1", [postId]);
+  return result.rows;
+}
+
+export async function forModeration(
+  db: Pool | PoolClient,
+  id: string,
+): Promise<{ body: string; status: string; post_id: string; author_id: string | null } | null> {
+  const result = await db.query("SELECT body, status, post_id, author_id FROM comments WHERE id = $1", [id]);
+  return result.rows[0] ?? null;
+}
+
+export async function remove(client: PoolClient, id: string, preserveDays: number): Promise<string | null> {
+  const result = await client.query(
+    `UPDATE comments SET status = 'removed', preserve_until = now() + make_interval(days => $2)
+      WHERE id = $1 AND ${VISIBLE} RETURNING post_id`,
+    [id, preserveDays],
+  );
+  return result.rows[0]?.post_id ?? null;
+}
+
+export async function restore(client: PoolClient, id: string): Promise<string | null> {
+  const result = await client.query(
+    "UPDATE comments SET status = 'published', preserve_until = NULL WHERE id = $1 AND status = 'removed' AND deleted_at IS NULL RETURNING post_id",
+    [id],
+  );
+  return result.rows[0]?.post_id ?? null;
+}
+
+/** Comment ids under each post, and whether any of them is still being preserved. */
+export async function under(client: PoolClient, postIds: string[]): Promise<Array<{ id: string; post_id: string; preserved: boolean }>> {
+  const result = await client.query(
+    "SELECT id, post_id, coalesce(preserve_until > now(), false) AS preserved FROM comments WHERE post_id = ANY($1::uuid[])",
+    [postIds],
+  );
   return result.rows;
 }

@@ -42,7 +42,10 @@ export function Sidebar() {
           </li>
         ))}
       </ul>
-      <Link href="/?write" className="button mt-4 hidden place-content-center lg:grid">Post note</Link>
+      <button onClick={() => window.dispatchEvent(new Event("compose"))} aria-label="Write a post"
+        className="button fixed right-4 bottom-20 z-10 !size-14 !px-0 text-2xl shadow-lg md:static md:mt-4 md:!size-auto md:!min-h-10 md:text-sm">
+        <span aria-hidden className="lg:hidden">+</span><span className="hidden lg:inline">Post note</span>
+      </button>
       <Link href="/settings" className="panel mt-auto hidden text-sm lg:block">
         <span className="block font-semibold text-muted">Session</span>
         <span className="mt-1 flex items-center gap-2"><span className="size-2 rounded-full bg-tag" />anonymous</span>

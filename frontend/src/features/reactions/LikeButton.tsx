@@ -3,20 +3,22 @@
 import { useState } from "react";
 import { Icon } from "@/shared/ui/Icon";
 import { apiSend, errorText } from "@/shared/api-client";
+import { notify } from "@/shared/ui/toast";
 
 export function LikeButton(props: { target: "posts" | "comments"; id: string; liked: boolean; count: number }) {
   const [state, setState] = useState({ liked: props.liked, count: props.count });
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
 
   async function toggle() {
+    const before = state;
     setBusy(true);
-    setProblem("");
+    // Shown at once, and undone if the server refuses.
+    setState({ liked: !before.liked, count: Math.max(0, before.count + (before.liked ? -1 : 1)) });
     try {
-      await apiSend(state.liked ? "DELETE" : "PUT", `/v1/${props.target}/${props.id}/like`);
-      setState({ liked: !state.liked, count: Math.max(0, state.count + (state.liked ? -1 : 1)) });
+      await apiSend(before.liked ? "DELETE" : "PUT", `/v1/${props.target}/${props.id}/like`);
     } catch (error) {
-      setProblem(errorText(error));
+      setState(before);
+      notify(errorText(error), "error");
     }
     setBusy(false);
   }
@@ -26,7 +28,6 @@ export function LikeButton(props: { target: "posts" | "comments"; id: string; li
       <button onClick={toggle} disabled={busy} aria-pressed={state.liked} className="action aria-pressed:text-accent" aria-label={`Like: ${state.count}`}>
         <Icon name="like" filled={state.liked} />{state.count}
       </button>
-      {problem && <span role="alert" className="text-sm text-danger">{problem}</span>}
     </>
   );
 }

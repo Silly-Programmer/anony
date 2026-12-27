@@ -1,3 +1,4 @@
+import { adminCookie } from "./admin.ts";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import pg from "pg";
@@ -30,7 +31,6 @@ test("policy: safe stays, suggestive moves to 18+, explicit is blocked", () => {
 
 const url = process.env.TEST_DATABASE_URL;
 const db = { skip: !url && "set TEST_DATABASE_URL" };
-const ADMIN = "a".repeat(32);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const stored = new Set<string>();
 /** A fake model: each test sets the scores, or null to make it fail. */
@@ -75,7 +75,6 @@ beforeEach(async () => {
   app = buildApp(settings, pool, {
     security: loadSecurity(settings.security, "testing", {}),
     identity: loadIdentitySecrets("testing", {}),
-    adminToken: ADMIN,
     uploads: { storage },
   }, classifier);
 });
@@ -104,7 +103,7 @@ function visitor(extra: Record<string, string> = {}) {
   };
 }
 type User = ReturnType<typeof visitor>;
-const admin = () => visitor({ authorization: `Bearer ${ADMIN}` });
+const admin = async () => visitor({ cookie: await adminCookie(app, pool) });
 const upload = async (user: User) => (await user("POST", "/uploads", JPEG)).body.id as string;
 /** Runs one queued job through the real engine. */
 const moderate = async (scores: typeof SAFE | null) => {
@@ -147,7 +146,7 @@ test("explicit is blocked and suggestive moves to the 18+ section, with no queue
   assert.equal((await feed(adult, "?rating=nsfw"))[0].id, moved);
   const own = (await alice("GET", `/posts/${moved}`)).body.post;
   assert.deepEqual([own.nsfw, own.status], [true, "published"]);
-  assert.equal((await admin()("GET", "/admin/media")).body.media.length, 0);
+  assert.equal((await (await admin())("GET", "/admin/media")).body.media.length, 0);
 });
 
 test("a failing image is retried, then held, never published", db, async () => {
@@ -156,12 +155,15 @@ test("a failing image is retried, then held, never published", db, async () => {
   for (let attempt = 1; attempt <= 3; attempt++) assert.equal(await moderate(null), true);
   assert.equal(await moderate(null), false);
   assert.equal((await feed(alice))[0].status, "held");
-  const [waiting] = (await admin()("GET", "/admin/media")).body.media;
+  const [waiting] = (await (await admin())("GET", "/admin/media")).body.media;
   assert.equal(waiting.viewable, false);
-  assert.equal((await admin()("POST", `/admin/media/${waiting.id}`, { action: "approve" })).status, 409);
+  assert.equal((await (await admin())("POST", `/admin/media/${waiting.id}`, { action: "approve" })).status, 409);
   // Stand-ins for checked copies, so there is something for the rejection to delete.
   stored.add(`processed/${waiting.id}.webp`).add(`thumbs/${waiting.id}.webp`);
-  assert.equal((await admin()("POST", `/admin/media/${waiting.id}`, { action: "reject" })).status, 200);
+  assert.equal((await (await admin())("POST", `/admin/media/${waiting.id}`, { action: "reject" })).status, 200);
+  // Kept, restricted, for the preservation period.
+  assert.equal(stored.size, 2);
+  await expirePreservation();
   assert.equal(stored.size, 0);
 });
 
@@ -221,9 +223,16 @@ test("deleting a post, or removing it as admin, erases its files", db, async () 
   assert.equal((await alice("DELETE", `/posts/${await published(alice)}`)).status, 200);
   assert.ok(await emptied());
   const id = await published(alice);
-  assert.equal((await admin()("POST", "/admin/decisions", { target_type: "post", target_id: id, action: "remove" })).status, 200);
+  assert.equal((await (await admin())("POST", "/admin/decisions", { target_type: "post", target_id: id, action: "remove" })).status, 200);
+  assert.ok(stored.size > 0);
+  await expirePreservation();
   assert.ok(await emptied());
 });
+
+async function expirePreservation() {
+  await sql.query("UPDATE posts SET preserve_until = now() - interval '1 second' WHERE preserve_until IS NOT NULL");
+  await app.cleanUp();
+}
 
 /** Rows left anywhere for a post, once the cleanup has had time to run. */
 async function rowsLeft(id: string) {

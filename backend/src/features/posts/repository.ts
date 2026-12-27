@@ -115,15 +115,14 @@ export async function count(
   return result.rowCount === 1;
 }
 
-export async function forModeration(db: Pool | PoolClient, id: string): Promise<{ body: string; status: Status; rating: Rating } | null> {
-  const result = await db.query("SELECT body, status, rating FROM posts WHERE id = $1", [id]);
+export async function forModeration(
+  db: Pool | PoolClient,
+  id: string,
+): Promise<{ body: string; status: Status; rating: Rating; author_id: string | null } | null> {
+  const result = await db.query("SELECT body, status, rating, author_id FROM posts WHERE id = $1", [id]);
   return result.rows[0] ?? null;
 }
 
-/** Keeps the row, so there is something to review or preserve. */
-export async function remove(client: PoolClient, id: string): Promise<void> {
-  await client.query("UPDATE posts SET status = 'removed' WHERE id = $1", [id]);
-}
 
 /** The result of an image check. Never revives a post that was already removed. */
 export async function setStatus(client: PoolClient, id: string, status: Status): Promise<void> {
@@ -137,4 +136,27 @@ export async function lock(client: PoolClient, id: string): Promise<void> {
 
 export async function moveToSensitive(client: PoolClient, id: string): Promise<void> {
   await client.query("UPDATE posts SET rating = 'nsfw' WHERE id = $1", [id]);
+}
+
+/** Hides the post and keeps it, restricted, for the given number of days. */
+export async function remove(client: PoolClient, id: string, preserveDays: number): Promise<void> {
+  await client.query("UPDATE posts SET status = 'removed', preserve_until = now() + make_interval(days => $2) WHERE id = $1", [id, preserveDays]);
+}
+
+export async function restore(client: PoolClient, id: string): Promise<void> {
+  await client.query("UPDATE posts SET status = 'published', preserve_until = NULL WHERE id = $1 AND status = 'removed'", [id]);
+}
+
+/** Deleted or removed posts whose preservation period is over. `recent` = removed less than a day ago. */
+export async function erasable(client: PoolClient): Promise<Array<{ id: string; recent: boolean }>> {
+  const result = await client.query(
+    `SELECT id, (deleted_at IS NULL AND created_at > now() - interval '1 day') AS recent FROM posts
+      WHERE (deleted_at IS NOT NULL OR status = 'removed') AND (preserve_until IS NULL OR preserve_until < now())
+      ORDER BY created_at LIMIT 5000 FOR UPDATE SKIP LOCKED`,
+  );
+  return result.rows;
+}
+
+export async function erase(client: PoolClient, ids: string[]): Promise<void> {
+  await client.query("DELETE FROM posts WHERE id = ANY($1::uuid[])", [ids]);
 }

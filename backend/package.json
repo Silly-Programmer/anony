@@ -6,6 +6,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "admin:create": "node --env-file-if-exists=.env --env-file-if-exists=../.env scripts/create-admin.ts",
     "start": "node --env-file-if-exists=../.env src/main.ts",
     "dev": "node --env-file-if-exists=../.env --watch src/main.ts",
     "migrate": "node --env-file-if-exists=../.env src/main.ts migrate",
@@ -15,6 +16,7 @@
     "calibrate": "node --env-file-if-exists=../.env scripts/calibrate.ts"
   },
   "dependencies": {
+    "@node-rs/argon2": "2.0.2",
     "@tensorflow/tfjs": "4.22.0",
     "fastify": "5.12.9",
     "nsfwjs": "4.3.0",

@@ -21,9 +21,9 @@ Base path `/api`. Every response has an `x-request-id` header.
 | `PUT`, `DELETE /v1/posts/:id/like` and `/v1/comments/:id/like` | 200 | 404, 429 | Safe to repeat. |
 | `POST /v1/reports` `{target_type, target_id, category}` | 201 | 400, 404, 429 | |
 | `POST /v1/uploads` raw image bytes | 201 `{id}` | 400, 413, 429 | `Content-Type` image/jpeg, png or webp. |
-| `GET /v1/admin/media` | 200 held images | 404 | Bearer `ADMIN_TOKEN`. |
+| `GET /v1/admin/media` | 200 held images | 404 | Admin session. |
 | `POST /v1/admin/media/:id` `{action}` | 200 | 404, 409 | `approve` or `reject`. |
-| `GET /v1/admin/reports` | 200 | 404 | Bearer `ADMIN_TOKEN`; urgent first. |
+| `GET /v1/admin/reports` | 200 | 404 | Admin session; urgent first. |
 | `POST /v1/admin/decisions` `{target_type, target_id, action}` | 200 | 404 | `remove` or `dismiss`. |
 
 Paths are relative to the base path. The visitor id is never returned.
@@ -33,3 +33,20 @@ Paths are relative to the base path. The visitor id is never returned.
 Errors: `{"error":{"code":"not_found","message":"..."}}`. Codes: `not_found` (also for a wrong method), `bad_request`, `forbidden`, `rate_limited`, `too_large`, `unavailable`, `internal`. A client that sends its request too slowly is cut off without this shape.
 
 Sensitive posts are reachable only with the header `x-nsfw-ok: 1` (the visitor's own 18+ statement). Without it the sensitive feed answers 403 `age_gate` and single posts answer 404.
+
+## Phase 6
+
+`ADMIN_TOKEN` is gone. Admin routes use a session cookie and answer 404 without one.
+
+| Route | Purpose |
+|---|---|
+| `POST /api/v1/admin/session` `{username, password, code}` | Sign in (401 if wrong, 429 after 5 tries in 15 minutes) |
+| `DELETE /api/v1/admin/session` | Sign out |
+| `POST /api/v1/admin/decisions` | `action` is `remove`, `strike` or `dismiss` |
+| `POST /api/v1/admin/media/:id` | `action` is `approve`, `reject` or `strike` |
+| `GET /api/v1/admin/violations`, `POST /api/v1/admin/violations/:id` `{accept}` | Strikes and appeals |
+| `GET /api/v1/admin/audit` | Last 50 admin actions |
+| `GET /api/v1/standing` | Your strikes and pause |
+| `POST /api/v1/appeals` `{violation_id, text}` | One appeal per strike |
+
+Publishing while paused returns 403 with code `paused`.

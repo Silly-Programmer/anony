@@ -30,3 +30,20 @@ export async function close(client: PoolClient, target: Target, state: "removed"
     state,
   ]);
 }
+
+/** Target ids among these that have an urgent report not yet dismissed, or one that led to removal. */
+export async function flags(client: PoolClient, ids: string[]): Promise<{ urgent: Set<string>; removed: Set<string> }> {
+  const { rows } = await client.query<{ target_id: string; urgent: boolean; removed: boolean }>(
+    `SELECT target_id, bool_or(urgent AND state <> 'dismissed') AS urgent, bool_or(state = 'removed') AS removed
+       FROM reports WHERE target_id = ANY($1::uuid[]) GROUP BY target_id`,
+    [ids],
+  );
+  return {
+    urgent: new Set(rows.filter((row) => row.urgent).map((row) => row.target_id)),
+    removed: new Set(rows.filter((row) => row.removed).map((row) => row.target_id)),
+  };
+}
+
+export async function erase(client: PoolClient, targetIds: string[]): Promise<void> {
+  await client.query("DELETE FROM reports WHERE target_id = ANY($1::uuid[])", [targetIds]);
+}

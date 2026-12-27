@@ -55,9 +55,6 @@ Clearing cookies gives a new identity, so strikes can be evaded. Mitigation: tig
 - IPv6 addresses are counted by /64. Defaults: 120 requests per minute and 30 new identities per hour per address. A college behind one address shares these.
 - The browser's `x-client-ip` is believed only with the correct `PROXY_SECRET`.
 
-### Phase 3 admin access (temporary)
-
-One `ADMIN_TOKEN` in the environment. No accounts, TOTP or audit table yet; decisions appear in the logs. Use a long random value over HTTPS only, and replace this in Phase 6. Removed and deleted content stays in the database; no purge exists yet.
 
 ## 5. Threats and controls
 
@@ -87,3 +84,12 @@ Logs never contain tokens, signed URLs, post bodies or raw IPs from our code.
 - **Still missing:** known-abuse hash matching, so production refuses uploads and the sensitive feed. Do not remove that check to get around it.
 - Deleting a post hides it, but its processed images stay in the bucket until a retention rule is added. Image links already issued work until they expire (1 hour).
 - The thresholds and the model have not been calibrated or evaluated by us.
+
+## Phase 6 as built
+
+- Admins: Argon2id password, TOTP code (each usable once), 2-hour session stored hashed, `SameSite=Strict` cookie, login rate limit.
+- The TOTP secret is stored unencrypted in the database, so protect database access.
+- Admin changes are written to `audit_log` before they run. The entry therefore records an attempt.
+- Strikes are issued only by an admin decision. Clearing cookies still evades them.
+- Admin-removed content is kept for 180 days, then erased. Confirm the period your law requires.
+- Accepting an appeal restores content removed through a report. It does not restore a refused image.

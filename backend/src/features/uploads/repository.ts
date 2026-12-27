@@ -81,6 +81,7 @@ export async function removable(pool: Pool, limit: number): Promise<string[]> {
       WHERE m.files_deleted_at IS NULL AND m.status <> 'escalated'
         AND (m.status = 'rejected' OR p.deleted_at IS NOT NULL OR p.status = 'removed'
              OR (m.post_id IS NULL AND m.created_at < now() - interval '24 hours'))
+        AND (p.preserve_until IS NULL OR p.preserve_until < now())
         AND NOT EXISTS (SELECT 1 FROM moderation_jobs j WHERE j.media_id = m.id AND j.finished_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM reports r
                          WHERE r.urgent AND r.state <> 'dismissed'
@@ -93,4 +94,15 @@ export async function removable(pool: Pool, limit: number): Promise<string[]> {
 
 export async function markFilesDeleted(pool: Pool, id: string): Promise<void> {
   await pool.query("UPDATE media SET files_deleted_at = now() WHERE id = $1", [id]);
+}
+
+/** Posts whose image files are not erased yet. */
+export async function postsWithFiles(client: PoolClient, postIds: string[]): Promise<string[]> {
+  const result = await client.query("SELECT DISTINCT post_id FROM media WHERE post_id = ANY($1::uuid[]) AND files_deleted_at IS NULL", [postIds]);
+  return result.rows.map((row) => row.post_id);
+}
+
+/** Rows only: the files must already be gone. Also clears rows whose post was deleted by hand. */
+export async function eraseRows(client: PoolClient, postIds: string[]): Promise<void> {
+  await client.query("DELETE FROM media WHERE post_id = ANY($1::uuid[]) OR (post_id IS NULL AND files_deleted_at IS NOT NULL)", [postIds]);
 }

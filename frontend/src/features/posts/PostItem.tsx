@@ -9,6 +9,7 @@ import { Icon } from "@/shared/ui/Icon";
 import { ConfirmDelete } from "@/shared/ui/ConfirmDelete";
 import { apiSend, errorText } from "@/shared/api-client";
 import { RichText } from "@/shared/richtext/RichText";
+import { notify } from "@/shared/ui/toast";
 import { timeAgo } from "@/shared/ui/time";
 import { Gallery } from "./Gallery";
 import type { Post } from "./types";
@@ -29,6 +30,7 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
   async function remove() {
     try {
       await apiSend("DELETE", `/v1/posts/${post.id}`);
+      notify("Post deleted");
       onDeleted();
     } catch (error) {
       setProblem(errorText(error));

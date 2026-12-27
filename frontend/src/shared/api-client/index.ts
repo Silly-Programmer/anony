@@ -32,16 +32,67 @@ export function setOptedIn(value: boolean): void {
   }
 }
 
+const FRIENDLY: Record<number, string> = {
+  413: "That is too large to send.",
+  502: "The server is starting up or unreachable. Try again shortly.",
+  503: "The server is starting up or unreachable. Try again shortly.",
+  504: "The server took too long to answer.",
+};
+
+function failure(status: number, body: { error?: { code?: string; message?: string } } | null, retryAfter: number): ApiError {
+  const code = body?.error?.code ?? "unknown";
+  let message = body?.error?.message ?? FRIENDLY[status] ?? (status >= 500 ? "The server had a problem. Try again." : "Request failed.");
+  if (status === 429 && retryAfter > 0) {
+    message += ` Try again in ${retryAfter < 90 ? `${retryAfter} seconds` : `${Math.ceil(retryAfter / 60)} minutes`}.`;
+  }
+  // The pause notice listens for this.
+  if (code === "paused" && typeof window !== "undefined") window.dispatchEvent(new Event("standing"));
+  return new ApiError(status, code, message);
+}
+
+const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+const networkError = (timedOut: boolean) =>
+  offline() ? new ApiError(0, "offline", "You are offline. Check your connection and try again.")
+  : timedOut ? new ApiError(0, "timeout", "The server took too long to answer.")
+  : new ApiError(0, "unreachable", "The server is not reachable right now.");
+
 async function call<T>(path: string, init: RequestInit, fetcher: typeof fetch): Promise<T> {
   const headers = { ...(init.headers as Record<string, string>), ...(isOptedIn() ? { "x-nsfw-ok": "1" } : {}) };
-  const response = await fetcher(`/api${path}`, { ...init, headers });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = body?.error;
-    throw new ApiError(response.status, error?.code ?? "unknown", error?.message ?? "Request failed.");
+  let response: Response;
+  try {
+    response = await fetcher(`/api${path}`, { ...init, headers, signal: AbortSignal.timeout(30_000) });
+  } catch (error) {
+    throw networkError((error as Error).name === "TimeoutError");
   }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw failure(response.status, body, Number(response.headers.get("retry-after")));
   if (body === null) throw new ApiError(response.status, "bad_response", "Invalid server response.");
   return body as T;
+}
+
+/** Like apiSend for one file, reporting progress from 0 to 1. fetch cannot do that, XMLHttpRequest can. */
+export function apiUploadProgress<T>(path: string, file: Blob, onProgress: (done: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `/api${path}`);
+    request.timeout = 120_000;
+    request.setRequestHeader("x-anon-request", "1");
+    request.setRequestHeader("content-type", file.type);
+    request.upload.onprogress = (event) => event.lengthComputable && onProgress(event.loaded / event.total);
+    request.onerror = () => reject(networkError(false));
+    request.ontimeout = () => reject(networkError(true));
+    request.onload = () => {
+      let body = null;
+      try {
+        body = JSON.parse(request.responseText);
+      } catch {
+        // Handled below.
+      }
+      if (request.status < 300 && body) resolve(body as T);
+      else reject(failure(request.status, body, Number(request.getResponseHeader("retry-after"))));
+    };
+    request.send(file);
+  });
 }
 
 export function apiGet<T>(path: string, fetcher: typeof fetch = fetch, extra: Record<string, string> = {}): Promise<T> {
@@ -59,12 +110,6 @@ export function apiSend<T>(
   const headers: Record<string, string> = { accept: "application/json", "x-anon-request": "1", ...extra };
   if (body !== undefined) headers["content-type"] = "application/json";
   return call<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, fetcher);
-}
-
-/** Sends one image as the raw request body. */
-export function apiUpload<T>(path: string, file: Blob, fetcher: typeof fetch = fetch): Promise<T> {
-  const headers = { accept: "application/json", "x-anon-request": "1", "content-type": file.type };
-  return call<T>(path, { method: "POST", headers, body: file }, fetcher);
 }
 
 export const errorText = (error: unknown) =>

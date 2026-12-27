@@ -2,7 +2,6 @@ import { buildApp, loadSettings, loadUploadSecrets } from "./app.ts";
 import { parseEnvironment } from "./core/config.ts";
 import { createPool, migrate } from "./core/database.ts";
 import { loadSecurity } from "./core/security.ts";
-import { loadAdminToken } from "./features/admin_auth/index.ts";
 import { loadIdentitySecrets } from "./features/anonymous_identity/index.ts";
 import { createThreadedClassifier } from "./features/moderation/index.ts";
 
@@ -22,7 +21,6 @@ if (command === "migrate") {
   const secrets = {
     security: loadSecurity(settings.security, environment, process.env),
     identity: loadIdentitySecrets(environment, process.env),
-    adminToken: loadAdminToken(process.env),
     uploads: loadUploadSecrets(settings, process.env),
   };
   if (settings.database.migrate_on_start) await migrate(url);

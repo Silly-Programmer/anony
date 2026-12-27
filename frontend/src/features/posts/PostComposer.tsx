@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AddImages, Previews, uploadImages } from "@/features/uploads/ImagePicker";
+import { Composer } from "@/features/composer/Composer";
+import { AddImages, Previews, useImages } from "@/features/uploads/ImagePicker";
 import { apiSend, isOptedIn } from "@/shared/api-client";
-import { Composer } from "@/shared/ui/Composer";
+import { notify } from "@/shared/ui/toast";
 import type { FeedConfig, Post } from "./types";
 
-export function PostComposer(props: { config: FeedConfig; rating: "general" | "nsfw"; autoFocus?: boolean; onPosted: (post: Post) => void }) {
-  const [files, setFiles] = useState<File[]>([]);
+export function PostComposer(props: { config: FeedConfig; rating: "general" | "nsfw"; autoFocus?: boolean; draft?: string; onPosted: (post: Post) => void }) {
   const [sensitive, setSensitive] = useState(false);
   const [movedAway, setMovedAway] = useState(false);
   const { config } = props;
+  const images = useImages(config.images);
   const canMark = props.rating === "general" && config.nsfw_enabled && isOptedIn();
 
   return (
@@ -21,11 +22,14 @@ export function PostComposer(props: { config: FeedConfig; rating: "general" | "n
       label={props.rating === "nsfw" ? "Write a sensitive post" : "What do you want to say?"}
       action="Post"
       maxLength={config.max_text_length}
-      canSendEmpty={files.length > 0}
-      attachments={<Previews files={files} onChange={setFiles} />}
+      draft={props.draft ?? `post:${props.rating}`}
+      canSendEmpty={images.items.length > 0}
+      waiting={!images.ready}
+      onFiles={config.images ? images.add : undefined}
+      attachments={<Previews images={images} />}
       options={
         <>
-          {config.images && <AddImages files={files} limits={config.images} onChange={setFiles} />}
+          {config.images && <AddImages images={images} />}
           {canMark && (
             <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
               <input type="checkbox" checked={sensitive} onChange={(event) => setSensitive(event.target.checked)} className="accent-accent" />
@@ -35,10 +39,11 @@ export function PostComposer(props: { config: FeedConfig; rating: "general" | "n
         </>
       }
       onSubmit={async (body) => {
-        const media_ids = await uploadImages(files);
+        const media_ids = images.ids;
         const rating = sensitive ? "nsfw" : props.rating;
         const post = await apiSend<Post>("POST", "/v1/posts", { body, rating, media_ids });
-        setFiles([]);
+        images.clear();
+        notify("Posted");
         setSensitive(false);
         // A sensitive post written on the general page belongs in the other feed.
         setMovedAway(rating !== props.rating);

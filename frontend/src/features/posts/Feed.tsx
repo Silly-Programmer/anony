@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { apiGet, errorText } from "@/shared/api-client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiGet } from "@/shared/api-client";
+import { ErrorState, PostSkeletons } from "@/shared/ui/states";
 import { PostComposer } from "./PostComposer";
 import { PostItem } from "./PostItem";
 import type { FeedConfig, Post } from "./types";
@@ -19,32 +20,63 @@ const filters = {
   Replied: (post: Post) => post.reply_count > 0,
 };
 
+// What each feed showed last, so coming back from a post keeps your place.
+const cache = new Map<string, { posts: Post[]; next: string | null; y: number; at: number }>();
+
 export function Feed({ sort, write, rating = "general" }: { sort: "latest" | "popular"; write?: boolean; rating?: "general" | "nsfw" }) {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [next, setNext] = useState<string | null>(null);
+  const id = `${rating}:${sort}`;
+  const [saved] = useState(() => {
+    const found = cache.get(id);
+    return found && Date.now() - found.at < 120_000 ? found : null;
+  });
+  const [posts, setPosts] = useState<Post[]>(saved?.posts ?? []);
+  const [next, setNext] = useState<string | null>(saved?.next ?? null);
   const [config, setConfig] = useState<FeedConfig | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [problem, setProblem] = useState("");
+  const [loading, setLoading] = useState(!saved);
+  const [problem, setProblem] = useState<unknown>(null);
+  const more = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<keyof typeof filters>("All");
 
   const load = useCallback(
     async (cursor?: string) => {
       setLoading(true);
-      setProblem("");
+      setProblem(null);
       try {
         const page = await apiGet<Page>(`/v1/posts?sort=${sort}&rating=${rating}${cursor ? `&cursor=${cursor}` : ""}`);
         setPosts((old) => (cursor ? [...old, ...page.posts.filter((p) => !old.some((o) => o.id === p.id))] : page.posts));
         setNext(page.next_cursor);
       } catch (error) {
-        setProblem(errorText(error));
+        setProblem(error);
       }
       setLoading(false);
     },
     [sort, rating],
   );
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    if (!saved) void load();
+    else requestAnimationFrame(() => window.scrollTo(0, saved.y));
+  }, [load, saved]);
+  useEffect(() => {
+    if (!loading) cache.set(id, { posts, next, y: cache.get(id)?.y ?? 0, at: Date.now() });
+  }, [id, posts, next, loading]);
+  // Older posts load as the button comes near; it stays for keyboards and old browsers.
+  useEffect(() => {
+    if (!more.current || !next || loading || problem !== null) return;
+    const watcher = new IntersectionObserver((seen) => seen[0]?.isIntersecting && void load(next), { rootMargin: "600px" });
+    watcher.observe(more.current);
+    return () => watcher.disconnect();
+  }, [next, loading, problem, load]);
+  // Posts written in the pop-up composer.
+  useEffect(() => {
+    const add = (event: Event) => {
+      const post = (event as CustomEvent<Post>).detail;
+      if (sort === "latest" && post.nsfw === (rating === "nsfw")) setPosts((old) => [post, ...old.filter((p) => p.id !== post.id)]);
+    };
+    window.addEventListener("posted", add);
+    return () => window.removeEventListener("posted", add);
+  }, [sort, rating]);
   useEffect(() => void apiGet<FeedConfig>("/v1/feeds/config").then(setConfig, () => {}), []);
 
   // While your own images are being checked, ask again for those posts only.
@@ -86,22 +118,21 @@ export function Feed({ sort, write, rating = "general" }: { sort: "latest" | "po
           />
         </div>
       )}
-      <div>
+      <div onClickCapture={() => { const entry = cache.get(id); if (entry) entry.y = window.scrollY; }}>
         {shown.map((post, index) => (
           <PostItem key={post.id} moved={rating === "general" && post.nsfw} rank={sort === "popular" ? index + 1 : undefined} post={post} onDeleted={() => setPosts((old) => old.filter((p) => p.id !== post.id))} />
         ))}
       </div>
       {!loading && posts.length > 0 && shown.length === 0 && <p className="py-4 text-muted">No loaded posts match.</p>}
-      {loading && <p role="status" className="py-4 text-muted">Loading posts…</p>}
-      {problem && <p role="alert" className="py-4 text-danger">{problem}</p>}
-      {!loading && !problem && posts.length === 0 && (
-        <p className="py-4 text-muted">{sort === "latest" ? "No posts yet. Write the first one." : "Nothing popular in the last two days."}</p>
+      {loading && <PostSkeletons />}
+      {problem !== null && <ErrorState error={problem} onRetry={() => load(posts.length ? (next ?? undefined) : undefined)} />}
+      {!loading && problem === null && posts.length === 0 && (
+        <p className="py-8 text-center text-muted">{sort === "latest" ? "No posts yet. Write the first one." : "Nothing popular in the last two days."}</p>
       )}
-      {!loading && (problem || next) && (
-        <button className="button-quiet mt-4" onClick={() => load(next ?? undefined)}>
-          {problem ? "Try again" : "Load older posts"}
-        </button>
+      {!loading && problem === null && next && (
+        <button ref={more} className="button-quiet mt-4" onClick={() => load(next)}>Load older posts</button>
       )}
+      {!loading && !next && posts.length > 0 && <p className="py-6 text-center text-sm text-muted">You’re all caught up</p>}
     </>
   );
 }

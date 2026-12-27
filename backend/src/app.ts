@@ -6,6 +6,12 @@ import { databaseSchema, loadRaw, logSchema, serverSchema, type Environment } fr
 import { createServer } from "./core/http.ts";
 import { registerSecurity, securitySchema, type SecurityOptions } from "./core/security.ts";
 import { createIdentity, identityRoutes, identitySchema, type IdentitySecrets } from "./features/anonymous_identity/index.ts";
+import { adminAuth, adminSchema } from "./features/admin_auth/index.ts";
+import * as audit from "./features/audit/index.ts";
+import * as commentStore from "./features/comments/index.ts";
+import { createEnforcement, enforcementRoutes, enforcementSchema } from "./features/enforcement/index.ts";
+import * as postStore from "./features/posts/index.ts";
+import { transaction } from "./core/database.ts";
 import { commentRoutes, commentsSchema } from "./features/comments/index.ts";
 import { feedsSchema, validateFeeds } from "./features/feeds/config.ts";
 import { feedRoutes } from "./features/feeds/routes.ts";
@@ -31,6 +37,8 @@ const settingsSchema = z.strictObject({
   reports: reportsSchema,
   uploads: uploadsSchema,
   moderation: moderationSchema,
+  admin_auth: adminSchema,
+  enforcement: enforcementSchema,
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -49,7 +57,6 @@ export function loadSettings(environment: Environment, vars: NodeJS.ProcessEnv):
 export interface AppSecrets {
   security: SecurityOptions;
   identity: IdentitySecrets;
-  adminToken?: string;
   /** Needed only when uploads are enabled. */
   uploads?: { storage: ObjectStorage };
 }
@@ -96,6 +103,44 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
     });
     identityRoutes(app, identity);
 
+    const enforcement = createEnforcement(pool, settings.enforcement);
+    const preserveDays = settings.enforcement.preserve_days;
+    // One gate for every way of publishing. It must be added before those routes.
+    const gated = new Set(["POST /api/v1/posts", "POST /api/v1/posts/:id/comments", "POST /api/v1/uploads"]);
+    app.addHook("preHandler", async (request, reply) => {
+      if (!gated.has(`${request.method} ${request.routeOptions.url}`)) return;
+      const visitor = await identity.identify(request, reply);
+      if (visitor) await enforcement.assertAllowed(visitor.id);
+    });
+    const admin = adminAuth(app, {
+      pool, settings: settings.admin_auth, secure: secrets.security.require_proxy,
+      max_tracked_clients: settings.security.max_tracked_clients,
+      audit: (name, action, details) => audit.record(pool, name, action, details),
+    });
+    app.get("/api/v1/admin/audit", async (request) => {
+      await admin(request);
+      return { entries: await audit.recent(pool) };
+    });
+    enforcementRoutes(app, {
+      pool, identity, settings: settings.enforcement, admin,
+      restore: async (client, type, id) => {
+        if (type === "post") return postStore.restore(client, id);
+        const postId = await commentStore.restore(client, id);
+        if (postId) await postStore.count(client, ["general", "nsfw"], postId, "reply_count", 1);
+      },
+    });
+    /** An admin refused an image: keep the post, and strike its author if asked to. */
+    const onRejected = (postId: string, strike: boolean) =>
+      transaction(pool, async (client) => {
+        const post = await postStore.forModeration(client, postId);
+        await postStore.remove(client, postId, preserveDays);
+        if (strike && post?.author_id) {
+          await enforcement.strike(client, {
+            visitorId: post.author_id, type: "post", targetId: postId, reason: "An image that is not allowed", restorable: false,
+          });
+        }
+      });
+
     const { posts, comments, reactions, reports, feeds, moderation: rules } = settings;
     const uploads = secrets.uploads && createUploads(pool, secrets.uploads.storage, settings.uploads);
     const moderation = uploads && rules.enabled ? createModeration(pool, uploads, rules, feeds.nsfw_feed_enabled) : undefined;
@@ -110,7 +155,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
       }
       // Without moderation, images stay in quarantine and their posts are never published.
       if (moderation) {
-        moderationRoutes(app, { moderation, adminToken: secrets.adminToken });
+        moderationRoutes(app, { moderation, admin, onRejected });
         if (classifier) {
           engine = createEngine({
             moderation, files: uploads!, classifier, timeoutSeconds: rules.job_timeout_seconds,
@@ -124,7 +169,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
       feedRoutes(app, { pool, identity, posts, comments, uploads, nsfwEnabled, generalEnabled: feeds.general_feed_enabled });
       if (comments.enabled) commentRoutes(app, { ...shared, settings: comments, nsfwEnabled });
       if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions, nsfwEnabled });
-      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, adminToken: secrets.adminToken });
+      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, admin, preserveDays, strike: enforcement.strike });
     }
   }
   return Object.assign(app, { engine, cleanUp });

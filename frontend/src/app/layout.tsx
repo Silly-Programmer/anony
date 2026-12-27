@@ -3,6 +3,10 @@ import { Instrument_Sans, Space_Grotesk, Space_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import { RightRail } from "@/features/navigation/RightRail";
 import { Sidebar } from "@/features/navigation/Sidebar";
+import { Standing } from "@/features/enforcement/Standing";
+import { WriteDialog } from "@/features/posts/WriteDialog";
+import { OfflineBanner } from "@/shared/ui/OfflineBanner";
+import { Toaster } from "@/shared/ui/toast";
 import { themeCss, themeScript } from "@/theme/css";
 import { theme } from "@/theme/theme";
 import "./globals.css";
@@ -24,9 +28,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen antialiased">
         <div className="md:flex">
           <Sidebar />
-          <main className="min-h-screen w-full min-w-0 flex-1 border-line px-(--gutter) pt-5 pb-28 lg:border-r md:pb-10">{children}</main>
+          <main className="min-h-screen w-full min-w-0 flex-1 border-line px-(--gutter) pt-5 pb-28 lg:border-r md:pb-10">
+            <OfflineBanner />
+            <Standing />
+            {children}
+          </main>
           <RightRail />
         </div>
+        <WriteDialog />
+        <Toaster />
       </body>
     </html>
   );

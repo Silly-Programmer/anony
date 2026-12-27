@@ -114,16 +114,27 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
       );
     },
 
-    async decide(mediaId: string, approve: boolean): Promise<void> {
-      await transaction(pool, async (client) => {
+    async decide(
+      mediaId: string,
+      approve: boolean,
+      onRejected: (postId: string, strike: boolean) => Promise<void>,
+      strike: boolean,
+    ): Promise<string | null> {
+      const postId = await transaction(pool, async (client) => {
         const image = await media.find(client, mediaId);
         if (image?.status !== "held") throw notFound();
         if (approve && image.width === null) {
           throw new AppError(409, "not_checked", "This image was never processed, so it can only be rejected.");
         }
         await apply(client, mediaId, approve ? "approved" : "rejected");
+        return image.post_id;
       });
-      if (!approve) await uploads.cleanUp();
+      if (!approve) {
+        // Runs before file cleanup, so the preservation period protects the files.
+        if (postId) await onRejected(postId, strike);
+        await uploads.cleanUp();
+      }
+      return postId;
     },
   };
 }

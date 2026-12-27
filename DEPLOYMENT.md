@@ -12,7 +12,6 @@ Not deployed yet; that is Phase 9. The plan is in ARCHITECTURE.md, sections 2 an
 | `APP__SECURITY__PUBLIC_ORIGIN` | yes in production | The site's `https://` address |
 | `IDENTITY_SECRET_PREVIOUS` | no | Only during rotation |
 | `S3_BUCKET_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | with uploads | Private bucket |
-| `ADMIN_TOKEN` | no | Enables the admin endpoints, 32+ characters |
 | `S3_REGION` | no | Defaults to `auto` (Tigris); set it for providers that need a region |
 | `PORT` | no | Used if `APP__SERVER__PORT` is unset |
 

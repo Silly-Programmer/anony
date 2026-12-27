@@ -16,7 +16,6 @@ npm run dev       # API (with image checks) and website together
 Open http://localhost:3000 (not `127.0.0.1`, which the API refuses for writes). Database migrations run by themselves in development.
 
 - `S3_BUCKET_URL` is the bucket's full address, such as `https://your-bucket.t3.storage.dev`. No CORS rules are needed.
-- Review held images and reports at http://localhost:3000/admin with `ADMIN_TOKEN` from `.env`.
 - To run without images, set `APP__UPLOADS__ENABLED=false` in `.env`.
 
 ## Formatting
@@ -59,3 +58,12 @@ Use a separate, empty database (a Neon branch works) for `TEST_DATABASE_URL`: **
 | Website features | `frontend/src/features/<name>/` |
 | Text formatting | `frontend/src/shared/richtext/` |
 | Colours and fonts | `frontend/src/theme/theme.ts` |
+
+## Admin sign-in (replaces ADMIN_TOKEN)
+
+```bash
+npm install --prefix backend
+npm run admin:create --prefix backend -- yourname
+```
+
+It reads `DATABASE_URL` from `.env`, asks for a password (12+ characters) and prints a key for an authenticator app. Then start the app and sign in at `/admin`. Run it again to reset a password or a lost authenticator. Any `ADMIN_TOKEN` in `.env` can be deleted.

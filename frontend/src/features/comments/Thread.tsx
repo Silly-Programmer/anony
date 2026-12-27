@@ -5,7 +5,8 @@ import { LikeButton } from "@/features/reactions/LikeButton";
 import { ReportButton } from "@/features/reports/ReportButton";
 import { ConfirmDelete } from "@/shared/ui/ConfirmDelete";
 import { apiSend, errorText } from "@/shared/api-client";
-import { Composer } from "@/shared/ui/Composer";
+import { Composer } from "@/features/composer/Composer";
+import { notify } from "@/shared/ui/toast";
 import { RichText } from "@/shared/richtext/RichText";
 import { timeAgo } from "@/shared/ui/time";
 
@@ -44,12 +45,14 @@ function Reply(props: Props & { label: string; parentId?: string; done?: () => v
     <div className="my-3">
       <Composer
         compact
+        draft={`reply:${props.postId}:${props.parentId ?? "top"}`}
         label={props.label}
         action="Reply"
         maxLength={props.maxLength}
         autoFocus={!!props.parentId}
         onSubmit={async (body) => {
           await apiSend("POST", `/v1/posts/${props.postId}/comments`, { body, parent_id: props.parentId });
+          notify("Reply added");
           props.done?.();
           await props.onChange();
         }}
@@ -72,6 +75,7 @@ function Item(props: Props & { comment: Comment }) {
   async function remove() {
     try {
       await apiSend("DELETE", `/v1/comments/${comment.id}`);
+      notify("Reply deleted");
       await props.onChange();
     } catch (error) {
       setProblem(errorText(error));
