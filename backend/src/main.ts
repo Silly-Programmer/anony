@@ -28,11 +28,16 @@ if (command === "migrate") {
   const pool = createPool(url, settings.database);
   const { moderation } = settings;
   const classifier = secrets.uploads && moderation.enabled
-    ? await createThreadedClassifier(moderation.model, moderation.job_timeout_seconds)
+    ? createThreadedClassifier(moderation.model, moderation.job_timeout_seconds)
     : undefined;
   const app = buildApp(settings, pool, secrets, classifier);
   await app.listen({ host: settings.server.host, port: settings.server.port });
-  app.engine?.start();
+  // The port is already open, so the host sees a live service while the model loads.
+  // If loading fails, images stay unpublished and the reason is logged.
+  void Promise.resolve(classifier?.warm())
+    .then(() => classifier && app.log.info({ memory_mb: Math.round(process.memoryUsage().rss / 1048576) }, "image model ready"))
+    .catch((error) => app.log.error({ err: error }, "image model failed to load"))
+    .finally(() => app.engine?.start());
   // Catches anything missed, such as rows you changed by hand: at startup, then hourly.
   void app.cleanUp();
   setInterval(() => void app.cleanUp(), 3_600_000).unref();

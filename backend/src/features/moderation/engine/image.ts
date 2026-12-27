@@ -2,6 +2,10 @@ import sharp from "sharp";
 
 const MAX_PIXELS = 40_000_000;
 
+// A small server: keep no decoded images around, and work on one thread.
+sharp.cache(false);
+sharp.concurrency(1);
+
 /**
  * Decodes and re-encodes. Re-encoding drops EXIF, including GPS location.
  * Throws on anything that is not a single, well-formed JPEG, PNG or WebP image.

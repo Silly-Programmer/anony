@@ -23,7 +23,7 @@ export function createEngine(deps: {
     const result = await runJob(job, deps.classifier, deps.files, deps.timeoutSeconds * 1000);
     await deps.moderation.complete(job.id, result);
     console.log(JSON.stringify({
-      level: "info", message: "image checked", job: job.id,
+      level: "info", message: "image checked", job: job.id, memory_mb: Math.round(process.memoryUsage().rss / 1048576),
       ...(result.ok ? { explicit: Number(result.explicit.toFixed(3)), adult: Number(result.adult.toFixed(3)) } : { failed: result.reason }),
     }));
     return true;

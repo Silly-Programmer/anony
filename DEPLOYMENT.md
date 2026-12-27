@@ -31,3 +31,7 @@ Text only: Neon (database), Render (API), Cloudflare Pages (site). Free plans ch
 - Neon's free restore window is short. Export a backup now and then.
 - Posting refused on the live site usually means `APP__SECURITY__PUBLIC_ORIGIN` does not match the address.
 - Security headers come from `frontend/public/_headers`.
+
+## Memory on a 512 MB server
+
+The Docker build unpacks the image model (`backend/scripts/export-model.ts`), so the server never loads `nsfwjs`. The log lines "image model ready" and "image checked" include `memory_mb`. A build that fails at the export step means the unpacked model did not match the original.

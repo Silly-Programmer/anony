@@ -9,7 +9,7 @@ interface Reply {
 }
 
 /** Loads the model in a separate thread. A crashed or stuck thread is replaced on the next image. */
-export async function createThreadedClassifier(model: string, timeoutSeconds: number): Promise<Classifier> {
+export function createThreadedClassifier(model: string, timeoutSeconds: number): Classifier & { warm(): Promise<void> } {
   let thread: Promise<{ worker: Worker; name: string }> | undefined;
   let nextId = 0;
 
@@ -29,10 +29,12 @@ export async function createThreadedClassifier(model: string, timeoutSeconds: nu
   }
 
   const current = () => (thread ??= start());
-  const { name } = await current(); // A broken model install fails at startup, loudly.
-
   return {
-    name,
+    name: `nsfwjs ${model}`,
+    /** Loads the model now instead of on the first image. */
+    async warm() {
+      await current();
+    },
     async score(image) {
       const { worker } = await current();
       const id = ++nextId;
