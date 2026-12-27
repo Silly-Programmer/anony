@@ -160,3 +160,17 @@ export async function erasable(client: PoolClient): Promise<Array<{ id: string; 
 export async function erase(client: PoolClient, ids: string[]): Promise<void> {
   await client.query("DELETE FROM posts WHERE id = ANY($1::uuid[])", [ids]);
 }
+
+/** For replies going away or coming back, which must be counted even while the post itself is hidden. */
+export async function adjustReplies(client: PoolClient, id: string, by: number): Promise<void> {
+  await client.query("UPDATE posts SET reply_count = greatest(reply_count + $2, 0) WHERE id = $1", [id, by]);
+}
+
+/** Hides a published post until an admin decides. */
+export async function hide(client: PoolClient, id: string): Promise<void> {
+  await client.query("UPDATE posts SET status = 'held' WHERE id = $1 AND status = 'published'", [id]);
+}
+
+export async function unhide(client: PoolClient, id: string, status: Status): Promise<void> {
+  await client.query("UPDATE posts SET status = $2 WHERE id = $1 AND status = 'held'", [id, status]);
+}

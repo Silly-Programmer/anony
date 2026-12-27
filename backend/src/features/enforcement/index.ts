@@ -8,9 +8,11 @@ import { idParam, notFound, parse, textSchema } from "../../core/input.ts";
 import type { AdminGuard } from "../admin_auth/index.ts";
 import type { Identity } from "../anonymous_identity/index.ts";
 import type { EnforcementSettings } from "./config.ts";
+import { restoreContent } from "./actions.ts";
 import { pauseHours } from "./policy.ts";
 import * as repository from "./repository.ts";
 
+export { rejectImagePost } from "./actions.ts";
 export { enforcementSchema, type EnforcementSettings } from "./config.ts";
 export { pauseHours } from "./policy.ts";
 
@@ -42,8 +44,6 @@ export function enforcementRoutes(
   app: FastifyInstance,
   deps: {
     pool: Pool; identity: Identity; settings: EnforcementSettings; admin: AdminGuard;
-    /** Puts removed content back. Supplied by app.ts. */
-    restore: (client: PoolClient, type: "post" | "comment", id: string) => Promise<void>;
   },
 ): void {
   const { pool, identity, settings, admin } = deps;
@@ -77,7 +77,7 @@ export function enforcementRoutes(
     await transaction(pool, async (client) => {
       const violation = await repository.close(client, id, accept);
       if (!violation) throw notFound();
-      if (accept && violation.restorable) await deps.restore(client, violation.target_type, violation.target_id);
+      if (accept && violation.restorable) await restoreContent(client, violation.target_type, violation.target_id);
     });
     return { done: true };
   });

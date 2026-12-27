@@ -40,11 +40,6 @@ export function IdentityCard() {
             : "You have no identity. One is created only when you first post, reply or like."}
         </p>
       )}
-      {identity && !identity.identified && (
-        <button disabled={busy} className={button} onClick={() => run(() => apiSend<Identity>("POST", "/v1/identity"))}>
-          Create one now (for testing)
-        </button>
-      )}
       {identity?.identified && (
         <>
           <p className="mt-2 text-sm opacity-70">

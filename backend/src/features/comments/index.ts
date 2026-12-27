@@ -4,3 +4,4 @@ export { countLikes, forModeration, remove, thread } from "./repository.ts";
 export { commentRoutes } from "./routes.ts";
 export { commentView } from "./service.ts";
 export { restore, under } from "./repository.ts";
+export { hide, unhide } from "./repository.ts";

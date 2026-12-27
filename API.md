@@ -8,7 +8,6 @@ Base path `/api`. Every response has an `x-request-id` header.
 | `GET /readyz` | 200 `{"status":"ready"}` | 503 `unavailable` | Queries the database. |
 
 | `GET /v1/identity` | 200 `{"identified":false,"expires_at":null}` | 429 | Never creates an identity. Renews one in use. |
-| `POST /v1/identity` | 200 `{"identified":true,"expires_at":"..."}` | 403, 429 | Creates one if the caller has none. |
 | `DELETE /v1/identity` | 200, not identified | 403, 429 | Revokes the token and removes the cookie. |
 
 | `GET /v1/feeds/config` | 200 `{nsfw_enabled, max_text_length, images}` | — | `images` is null while uploads are off. |

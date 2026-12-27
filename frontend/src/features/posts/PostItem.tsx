@@ -16,8 +16,8 @@ import type { Post } from "./types";
 
 const NOTICES = {
   pending: "Checking your images. Only you can see this post until that is done.",
-  held: "A person needs to check an image here. Only you can see this post until then.",
-  removed: "Not published: an image did not pass the check.",
+  held: "A moderator needs to check this post. Only you can see it until then.",
+  removed: "A moderator or the automatic check removed this post. Other people can’t see it.",
 };
 
 export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; onDeleted: () => void; full?: boolean; rank?: number; moved?: boolean }) {

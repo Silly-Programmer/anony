@@ -52,7 +52,7 @@ export function createUploads(pool: Pool, storage: ObjectStorage, settings: Uplo
       // Piggybacks on an upload, when the database is awake anyway.
       if (Date.now() - lastCleanup > 3_600_000) {
         lastCleanup = Date.now();
-        await repository.takeAbandoned(pool).then(removeFiles).catch(() => {});
+        await this.cleanUp();
       }
       return id;
     },

@@ -28,6 +28,8 @@ export function postRoutes(
 ): void {
   const { pool, identity, settings, uploads } = deps;
   const limiter = createRateLimiter({ limit: settings.per_10_minutes, window_seconds: 600, max_keys: deps.max_tracked_clients });
+  // A second limit per address, so clearing cookies does not reset it.
+  const addresses = createRateLimiter({ limit: settings.per_address_per_10_minutes, window_seconds: 600, max_keys: deps.max_tracked_clients });
   const maxImages = uploads?.maxImages ?? 0;
   const input = z.strictObject({
     body: z.string().default(""),
@@ -41,6 +43,8 @@ export function postRoutes(
     const mediaIds = [...new Set(raw.media_ids)];
     const body = mediaIds.length && !raw.body.trim() ? "" : parse(textSchema(settings.max_text_length), raw.body);
     if (raw.rating === "nsfw" && !deps.nsfwEnabled) throw new AppError(400, "bad_request", "The sensitive section is switched off.");
+
+    enforce(addresses, request.clientKey, reply);
 
     const visitor = await identity.ensure(request, reply);
     enforce(limiter, visitor.id, reply);

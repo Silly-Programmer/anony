@@ -17,11 +17,14 @@ export function commentRoutes(
 ): void {
   const { pool, identity, settings } = deps;
   const limiter = createRateLimiter({ limit: settings.per_10_minutes, window_seconds: 600, max_keys: deps.max_tracked_clients });
+  // A second limit per address, so clearing cookies does not reset it.
+  const addresses = createRateLimiter({ limit: settings.per_address_per_10_minutes, window_seconds: 600, max_keys: deps.max_tracked_clients });
   const input = z.strictObject({ body: textSchema(settings.max_text_length), parent_id: z.uuid().optional() });
 
   app.post("/api/v1/posts/:id/comments", async (request, reply) => {
     const postId = idParam(request.params);
     const { body, parent_id } = parse(input, request.body);
+    enforce(addresses, request.clientKey, reply);
     const visitor = await identity.ensure(request, reply);
     enforce(limiter, visitor.id, reply);
 
@@ -60,7 +63,7 @@ export function commentRoutes(
     await transaction(pool, async (client) => {
       const postId = await repository.softDelete(client, id, visitor.id);
       if (!postId) throw notFound();
-      await posts.count(client, ["general", "nsfw"], postId, "reply_count", -1);
+      await posts.adjustReplies(client, postId, -1);
     });
     return { deleted: true };
   });

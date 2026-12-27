@@ -7,7 +7,9 @@ import { createRateLimiter, enforce } from "../../core/rate_limit.ts";
 import type { AdminGuard } from "../admin_auth/index.ts";
 import type { Identity } from "../anonymous_identity/index.ts";
 import * as comments from "../comments/index.ts";
+import { postStatusFor } from "../moderation/index.ts";
 import * as posts from "../posts/index.ts";
+import * as media from "../uploads/index.ts";
 import type { ReportsSettings } from "./config.ts";
 import * as repository from "./repository.ts";
 
@@ -34,7 +36,15 @@ export function reportRoutes(
     if (!(await load(input.target_type, input.target_id))) throw notFound();
     const visitor = await identity.ensure(request, reply);
     enforce(limiter, visitor.id, reply);
-    await repository.insert(pool, input, visitor.id, input.category, URGENT.includes(input.category));
+    const urgent = URGENT.includes(input.category);
+    await transaction(pool, async (client) => {
+      const added = await repository.insert(client, input, visitor.id, input.category, urgent);
+      // Urgent reports hide the content at once; an admin then removes or restores it.
+      if (!added || !urgent || (await repository.wasDismissed(client, input))) return;
+      if (input.target_type === "post") return posts.hide(client, input.target_id);
+      const postId = await comments.hide(client, input.target_id);
+      if (postId) await posts.adjustReplies(client, postId, -1);
+    });
     reply.code(201);
     return { received: true };
   });
@@ -61,8 +71,15 @@ export function reportRoutes(
     await transaction(pool, async (client) => {
       if (removing && input.target_type === "post") await posts.remove(client, input.target_id, preserveDays);
       if (removing && input.target_type === "comment") {
-        const postId = await comments.remove(client, input.target_id, preserveDays);
-        if (postId) await posts.count(client, ["general", "nsfw"], postId, "reply_count", -1);
+        const removed = await comments.remove(client, input.target_id, preserveDays);
+        if (removed?.counted) await posts.adjustReplies(client, removed.post_id, -1);
+      }
+      if (!removing && input.target_type === "post") {
+        await posts.unhide(client, input.target_id, postStatusFor(await media.statusesFor(client, input.target_id)));
+      }
+      if (!removing && input.target_type === "comment") {
+        const postId = await comments.unhide(client, input.target_id);
+        if (postId) await posts.adjustReplies(client, postId, 1);
       }
       if (input.action === "strike" && content.author_id) {
         await deps.strike(client, {

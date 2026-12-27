@@ -6,12 +6,21 @@ export interface Target {
   target_id: string;
 }
 
-export async function insert(pool: Pool, target: Target, reporterId: string, category: string, urgent: boolean): Promise<void> {
-  await pool.query(
+export async function insert(db: Pool | PoolClient, target: Target, reporterId: string, category: string, urgent: boolean): Promise<boolean> {
+  const result = await db.query(
     `INSERT INTO reports (target_type, target_id, reporter_id, category, urgent) VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT DO NOTHING`,
     [target.target_type, target.target_id, reporterId, category, urgent],
   );
+  return result.rowCount === 1;
+}
+
+/** An admin has already looked at this and kept it, so another report must not hide it again. */
+export async function wasDismissed(db: PoolClient, target: Target): Promise<boolean> {
+  const result = await db.query("SELECT 1 FROM reports WHERE target_type = $1 AND target_id = $2 AND state = 'dismissed' LIMIT 1", [
+    target.target_type, target.target_id,
+  ]);
+  return result.rows.length > 0;
 }
 
 export async function queue(pool: Pool): Promise<Array<Target & { categories: string[]; urgent: boolean; reports: number }>> {
@@ -31,10 +40,10 @@ export async function close(client: PoolClient, target: Target, state: "removed"
   ]);
 }
 
-/** Target ids among these that have an urgent report not yet dismissed, or one that led to removal. */
+/** Target ids among these that have an open urgent report, or one that led to removal. */
 export async function flags(client: PoolClient, ids: string[]): Promise<{ urgent: Set<string>; removed: Set<string> }> {
   const { rows } = await client.query<{ target_id: string; urgent: boolean; removed: boolean }>(
-    `SELECT target_id, bool_or(urgent AND state <> 'dismissed') AS urgent, bool_or(state = 'removed') AS removed
+    `SELECT target_id, bool_or(urgent AND state = 'open') AS urgent, bool_or(state = 'removed') AS removed
        FROM reports WHERE target_id = ANY($1::uuid[]) GROUP BY target_id`,
     [ids],
   );

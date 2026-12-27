@@ -31,8 +31,12 @@ function start(options: { database?: string; vars?: NodeJS.ProcessEnv; secrets?:
 }
 
 type App = ReturnType<typeof start>;
+let posted = 0;
+// "POST" publishes a post, the ordinary way an identity gets created.
 const call = (app: App, method: "GET" | "POST" | "DELETE", headers: Record<string, string> = {}) =>
-  app.inject({ method, url: "/api/v1/identity", headers: method === "GET" ? headers : { ...write, ...headers } });
+  method === "POST"
+    ? app.inject({ method, url: "/api/v1/posts", headers: { ...write, ...headers }, payload: { body: `identity test ${++posted}` } })
+    : app.inject({ method, url: "/api/v1/identity", headers: method === "GET" ? headers : { ...write, ...headers } });
 const cookieOf = (response: { headers: Record<string, unknown> }) => String(response.headers["set-cookie"]).split(";")[0]!;
 
 let sql: pg.Client;
@@ -57,12 +61,13 @@ test("browsing creates nothing; the first write creates one identity that persis
   assert.equal(await count("anonymous_visitors"), 0);
 
   const created = await call(app, "POST");
-  assert.equal(created.json().identified, true);
-  assert.deepEqual(Object.keys(created.json()).sort(), ["expires_at", "identified"]);
+  assert.equal(created.statusCode, 201);
   assert.match(String(created.headers["set-cookie"]), /HttpOnly; SameSite=Lax; Max-Age=7776000$/);
 
   const cookie = cookieOf(created);
-  assert.equal((await call(app, "GET", { cookie })).json().identified, true);
+  const seen = (await call(app, "GET", { cookie })).json();
+  assert.equal(seen.identified, true);
+  assert.deepEqual(Object.keys(seen).sort(), ["expires_at", "identified"]);
   await call(app, "POST", { cookie });
   assert.equal(await count("anonymous_visitors"), 1);
   // A restart keeps identities, because nothing about them lives in memory.
@@ -133,12 +138,12 @@ test("old data is purged", db, async () => {
 test("new identities are limited per real address, and clearing cookies does not help", db, async () => {
   const app = start({ vars: { APP__ANONYMOUS_IDENTITY__NEW_IDENTITIES_PER_IP_PER_HOUR: "2" } });
   const from = (ip: string) => call(app, "POST", { "x-proxy-secret": PROXY, "x-client-ip": ip });
-  assert.equal((await from("203.0.113.1")).statusCode, 200);
-  assert.equal((await from("203.0.113.1")).statusCode, 200);
+  assert.equal((await from("203.0.113.1")).statusCode, 201);
+  assert.equal((await from("203.0.113.1")).statusCode, 201);
   const blocked = await from("203.0.113.1");
   assert.equal(blocked.statusCode, 429);
   assert.ok(Number(blocked.headers["retry-after"]) > 0);
-  assert.equal((await from("203.0.113.2")).statusCode, 200);
+  assert.equal((await from("203.0.113.2")).statusCode, 201);
   assert.equal(await count("anonymous_visitors"), 3);
 });
 
@@ -156,7 +161,7 @@ test("cross-site writes are refused before anything happens", async () => {
   const bad: Record<string, string>[] = [{}, { origin: ORIGIN }, { "x-anon-request": "1" }, { ...write, origin: "https://evil.example" }];
   for (const headers of bad) {
     for (const method of ["POST", "DELETE"] as const) {
-      const response = await app.inject({ method, url: "/api/v1/identity", headers });
+      const response = await app.inject({ method, url: method === "POST" ? "/api/v1/posts" : "/api/v1/identity", headers });
       assert.equal(response.statusCode, 403);
     }
   }

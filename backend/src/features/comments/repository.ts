@@ -76,11 +76,27 @@ export async function forModeration(
   return result.rows[0] ?? null;
 }
 
-export async function remove(client: PoolClient, id: string, preserveDays: number): Promise<string | null> {
+/** Also removes a hidden reply. `counted` says whether it was still in the post's reply count. */
+export async function remove(client: PoolClient, id: string, preserveDays: number): Promise<{ post_id: string; counted: boolean } | null> {
   const result = await client.query(
-    `UPDATE comments SET status = 'removed', preserve_until = now() + make_interval(days => $2)
-      WHERE id = $1 AND ${VISIBLE} RETURNING post_id`,
+    `WITH old AS (SELECT id, status FROM comments WHERE id = $1 AND status IN ('published', 'held') AND deleted_at IS NULL FOR UPDATE)
+     UPDATE comments c SET status = 'removed', preserve_until = now() + make_interval(days => $2)
+       FROM old WHERE c.id = old.id RETURNING c.post_id, old.status = 'published' AS counted`,
     [id, preserveDays],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** Returns the post id if a published reply was hidden. */
+export async function hide(client: PoolClient, id: string): Promise<string | null> {
+  const result = await client.query(`UPDATE comments SET status = 'held' WHERE id = $1 AND ${VISIBLE} RETURNING post_id`, [id]);
+  return result.rows[0]?.post_id ?? null;
+}
+
+export async function unhide(client: PoolClient, id: string): Promise<string | null> {
+  const result = await client.query(
+    "UPDATE comments SET status = 'published' WHERE id = $1 AND status = 'held' AND deleted_at IS NULL RETURNING post_id",
+    [id],
   );
   return result.rows[0]?.post_id ?? null;
 }

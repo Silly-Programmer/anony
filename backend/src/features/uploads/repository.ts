@@ -61,16 +61,6 @@ export async function held(pool: Pool): Promise<MediaRow[]> {
   return result.rows;
 }
 
-/** Removes records of uploads that were never used in a post. */
-export async function takeAbandoned(pool: Pool): Promise<string[]> {
-  const result = await pool.query<{ id: string }>(
-    `DELETE FROM media WHERE id IN (
-       SELECT id FROM media WHERE post_id IS NULL AND status = 'quarantined' AND created_at < now() - interval '24 hours' LIMIT 20
-     ) RETURNING id`,
-  );
-  return result.rows.map((row) => row.id);
-}
-
 /**
  * Images whose files are no longer needed. Reads posts, reports and moderation_jobs, but changes none.
  * Kept: anything escalated, anything under an urgent report (evidence), and images still being checked.
@@ -84,7 +74,7 @@ export async function removable(pool: Pool, limit: number): Promise<string[]> {
         AND (p.preserve_until IS NULL OR p.preserve_until < now())
         AND NOT EXISTS (SELECT 1 FROM moderation_jobs j WHERE j.media_id = m.id AND j.finished_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM reports r
-                         WHERE r.urgent AND r.state <> 'dismissed'
+                         WHERE r.urgent AND r.state = 'open'
                            AND (r.target_id = m.post_id OR r.target_id IN (SELECT id FROM comments c WHERE c.post_id = m.post_id)))
       ORDER BY m.created_at LIMIT $1`,
     [limit],

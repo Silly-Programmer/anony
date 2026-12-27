@@ -23,7 +23,7 @@ const filters = {
 // What each feed showed last, so coming back from a post keeps your place.
 const cache = new Map<string, { posts: Post[]; next: string | null; y: number; at: number }>();
 
-export function Feed({ sort, write, rating = "general" }: { sort: "latest" | "popular"; write?: boolean; rating?: "general" | "nsfw" }) {
+export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular"; rating?: "general" | "nsfw" }) {
   const id = `${rating}:${sort}`;
   const [saved] = useState(() => {
     const found = cache.get(id);
@@ -110,8 +110,6 @@ export function Feed({ sort, write, rating = "general" }: { sort: "latest" | "po
       {sort === "latest" && config && (
         <div className="card py-4">
           <PostComposer
-            key={write ? "write" : "idle"}
-            autoFocus={write}
             config={config}
             rating={rating}
             onPosted={(post) => setPosts((old) => [post, ...old])}

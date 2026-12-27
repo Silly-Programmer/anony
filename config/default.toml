@@ -34,6 +34,7 @@ nsfw_feed_enabled = false
 enabled = true
 max_text_length = 5000
 per_10_minutes = 5
+per_address_per_10_minutes = 30
 page_size = 20
 popular_window_hours = 48
 
@@ -43,6 +44,7 @@ max_text_length = 2000
 max_depth = 3
 max_per_post = 500
 per_10_minutes = 20
+per_address_per_10_minutes = 30
 
 [reactions]
 enabled = true
@@ -61,7 +63,7 @@ per_hour = 30
 url_expiry_seconds = 3600
 
 [admin_auth]
-session_minutes = 120
+session_minutes = 30
 logins_per_15_minutes = 5
 
 [enforcement]

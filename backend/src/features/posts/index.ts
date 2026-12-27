@@ -9,3 +9,4 @@ export {
 export { postRoutes, type ImageQueue } from "./routes.ts";
 export { postView } from "./service.ts";
 export { erasable, erase, restore } from "./repository.ts";
+export { adjustReplies, hide, unhide } from "./repository.ts";

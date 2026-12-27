@@ -6,7 +6,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "admin:create": "node --env-file-if-exists=.env --env-file-if-exists=../.env scripts/create-admin.ts",
+    "admin:create": "node --env-file-if-exists=../.env scripts/create-admin.ts",
     "start": "node --env-file-if-exists=../.env src/main.ts",
     "dev": "node --env-file-if-exists=../.env --watch src/main.ts",
     "migrate": "node --env-file-if-exists=../.env src/main.ts migrate",

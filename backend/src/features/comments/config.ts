@@ -7,5 +7,6 @@ export const commentsSchema = z.strictObject({
   /** Bounds the size of a thread, which is read in one request. */
   max_per_post: z.number().int().positive().max(2000),
   per_10_minutes: z.number().int().positive(),
+  per_address_per_10_minutes: z.number().int().positive(),
 });
 export type CommentsSettings = z.infer<typeof commentsSchema>;

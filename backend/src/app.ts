@@ -8,10 +8,7 @@ import { registerSecurity, securitySchema, type SecurityOptions } from "./core/s
 import { createIdentity, identityRoutes, identitySchema, type IdentitySecrets } from "./features/anonymous_identity/index.ts";
 import { adminAuth, adminSchema } from "./features/admin_auth/index.ts";
 import * as audit from "./features/audit/index.ts";
-import * as commentStore from "./features/comments/index.ts";
-import { createEnforcement, enforcementRoutes, enforcementSchema } from "./features/enforcement/index.ts";
-import * as postStore from "./features/posts/index.ts";
-import { transaction } from "./core/database.ts";
+import { createEnforcement, enforcementRoutes, rejectImagePost, enforcementSchema } from "./features/enforcement/index.ts";
 import { commentRoutes, commentsSchema } from "./features/comments/index.ts";
 import { feedsSchema, validateFeeds } from "./features/feeds/config.ts";
 import { feedRoutes } from "./features/feeds/routes.ts";
@@ -117,29 +114,8 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
       max_tracked_clients: settings.security.max_tracked_clients,
       audit: (name, action, details) => audit.record(pool, name, action, details),
     });
-    app.get("/api/v1/admin/audit", async (request) => {
-      await admin(request);
-      return { entries: await audit.recent(pool) };
-    });
-    enforcementRoutes(app, {
-      pool, identity, settings: settings.enforcement, admin,
-      restore: async (client, type, id) => {
-        if (type === "post") return postStore.restore(client, id);
-        const postId = await commentStore.restore(client, id);
-        if (postId) await postStore.count(client, ["general", "nsfw"], postId, "reply_count", 1);
-      },
-    });
-    /** An admin refused an image: keep the post, and strike its author if asked to. */
-    const onRejected = (postId: string, strike: boolean) =>
-      transaction(pool, async (client) => {
-        const post = await postStore.forModeration(client, postId);
-        await postStore.remove(client, postId, preserveDays);
-        if (strike && post?.author_id) {
-          await enforcement.strike(client, {
-            visitorId: post.author_id, type: "post", targetId: postId, reason: "An image that is not allowed", restorable: false,
-          });
-        }
-      });
+    audit.auditRoutes(app, pool, admin);
+    enforcementRoutes(app, { pool, identity, settings: settings.enforcement, admin });
 
     const { posts, comments, reactions, reports, feeds, moderation: rules } = settings;
     const uploads = secrets.uploads && createUploads(pool, secrets.uploads.storage, settings.uploads);
@@ -155,7 +131,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
       }
       // Without moderation, images stay in quarantine and their posts are never published.
       if (moderation) {
-        moderationRoutes(app, { moderation, admin, onRejected });
+        moderationRoutes(app, { moderation, admin, onRejected: rejectImagePost(pool, enforcement, preserveDays) });
         if (classifier) {
           engine = createEngine({
             moderation, files: uploads!, classifier, timeoutSeconds: rules.job_timeout_seconds,
