@@ -40,7 +40,6 @@ export function ImagesTab({ act, busy, tick, fail }: TabProps) {
           <Buttons>
             <button className={`button ${big}`} disabled={busy || !image.viewable} onClick={() => act("Approved", send(image.id, "approve"))}>Approve</button>
             <button className={quietDanger} disabled={busy} onClick={() => act("Rejected", send(image.id, "reject"), "Reject and remove this post?")}>Reject post</button>
-            <button className={quietDanger} disabled={busy} onClick={() => act("Rejected with a strike", send(image.id, "strike"), "Reject this post and give the author a strike?")}>Reject and strike</button>
           </Buttons>
         </article>
       ))}

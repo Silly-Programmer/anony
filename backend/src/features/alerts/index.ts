@@ -21,13 +21,13 @@ export function registerAlerts(app: FastifyInstance, webhookUrl: string | undefi
 
   app.addHook("onResponse", async (request, reply) => {
     const route = `${request.method} ${request.routeOptions.url}`;
-    if (reply.statusCode >= 300 || !["POST /api/v1/reports", "POST /api/v1/appeals"].includes(route)) return;
+    if (reply.statusCode >= 300 || !["POST /api/v1/reports"].includes(route)) return;
     const { category, target_type, target_id } = (request.body ?? {}) as { category?: string; target_type?: string; target_id?: string };
     const urgent = URGENT.includes(category ?? "");
     // Urgent ones are always sent. The rest at most once a minute, so a flood cannot spam the channel.
     if (!urgent && Date.now() < quietUntil) return;
     if (!urgent) quietUntil = Date.now() + 60_000;
-    const what = category ? `${urgent ? "URGENT report" : "New report"} (${category})` : "New appeal";
+    const what = category ? `${urgent ? "URGENT report" : "New report"} (${category})` : "New report";
     // Not awaited: the person reporting must not wait for, or see, a webhook problem.
     void send(`${what}. Review it at ${siteUrl}/admin?${category ? `type=${target_type}&id=${target_id}` : "tab=appeals"}`).catch((error) => app.log.error({ err: error.message }, "alert failed"));
   });

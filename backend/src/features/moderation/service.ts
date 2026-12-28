@@ -120,12 +120,7 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
       );
     },
 
-    async decide(
-      mediaId: string,
-      approve: boolean,
-      onRejected: (client: PoolClient, postId: string, strike: boolean) => Promise<void>,
-      strike: boolean,
-    ): Promise<string | null> {
+    async decide(mediaId: string, approve: boolean): Promise<string | null> {
       const postId = await transaction(pool, async (client) => {
         const image = await media.find(client, mediaId);
         if (image?.status !== "held") throw notFound();
@@ -133,7 +128,6 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
           throw new AppError(409, "not_checked", "This image was never processed, so it can only be rejected.");
         }
         await apply(client, mediaId, approve ? "approved" : "rejected");
-        if (!approve && image.post_id) await onRejected(client, image.post_id, strike);
         return image.post_id;
       });
       if (!approve) {

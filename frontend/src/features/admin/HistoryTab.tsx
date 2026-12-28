@@ -17,9 +17,8 @@ interface Entry {
 function label({ action, details }: Entry): string {
   if (action === "sign in") return "Signed in";
   if (action.startsWith("DELETE ") && action.includes("/content/")) return "Deleted forever";
-  if (action.endsWith("/decisions")) return ({ remove: "Removed", strike: "Removed with a strike", dismiss: "Kept" })[String(details.action)] ?? "Decision";
+  if (action.endsWith("/decisions")) return ({ remove: "Removed", dismiss: "Kept" })[String(details.action)] ?? "Decision";
   if (action.endsWith("/media/:id")) return `Image: ${details.action}`;
-  if (action.endsWith("/violations/:id")) return details.accept ? "Lifted a strike" : "Declined an appeal";
   if (action.endsWith("/pauses/:id/lift")) return "Unpaused an author";
   if (action.endsWith("/pauses")) return `Paused an author for ${details.hours} h`;
   if (action.endsWith("/announcement")) return details.message ? "Published a notice" : "Removed the notice";

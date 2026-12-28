@@ -69,14 +69,9 @@ url_expiry_seconds = 3600
 session_minutes = 30
 logins_per_15_minutes = 5
 
-[enforcement]
-strike_expiry_days = 90
-# Pause for the 1st, 2nd, 3rd... strike, in hours. 0 = warning. The last value repeats.
-pause_hours = [0, 0, 24, 168, 720]
-# Content an admin removes is kept this long, restricted, then erased.
-preserve_days = 180
 
 [moderation]
+preserve_days = 180
 enabled = true
 # The image model. "MobileNetV2" is smaller if memory is tight.
 model = "MobileNetV2"

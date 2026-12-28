@@ -5,11 +5,11 @@ import { idParam, parse } from "../../core/input.ts";
 import type { AdminGuard } from "../admin_auth/index.ts";
 import type { Moderation } from "./service.ts";
 
-const decision = z.strictObject({ action: z.enum(["approve", "reject", "strike"]) });
+const decision = z.strictObject({ action: z.enum(["approve", "reject"]) });
 
 export function moderationRoutes(
   app: FastifyInstance,
-  deps: { moderation: Moderation; admin: AdminGuard; onRejected: (client: PoolClient, postId: string, strike: boolean) => Promise<void> },
+  deps: { moderation: Moderation; admin: AdminGuard;  },
 ): void {
   const { moderation, admin } = deps;
 
@@ -27,7 +27,7 @@ export function moderationRoutes(
     await admin(request);
     const id = idParam(request.params);
     const { action } = parse(decision, request.body);
-    const postId = await moderation.decide(id, action === "approve", deps.onRejected, action === "strike");
+    const postId = await moderation.decide(id, action === "approve");
     return { done: true, post: postId };
   });
 }

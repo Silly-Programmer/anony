@@ -1,6 +1,6 @@
-# Anonymous
+# Anonymous (Chalk)
 
-A social network without accounts, built as a college study project. Text posts with formatting, replies, likes, random names, reports, strikes and appeals, and an admin page. Images and an 18+ section work in development only.
+A social network without accounts, built as a college study project. Text posts with formatting, threaded replies, likes, random names, reports, strikes and appeals, an admin desk, and an 18+ section. Images are checked by a local classifier before they are shown.
 
 ## Run it
 
@@ -47,6 +47,6 @@ Then try by hand: post, reply, like, report, remove with a strike, appeal, and a
 
 ## Formatting in posts
 
-`**bold**` `*italic*` `__underline__` `~~strike~~` `||spoiler||` `==highlight==` `^superscript^` `` `code` ``, `# heading`, `> quote`, `- list`, `1. list`, code blocks, `---` and `[text](https://…)`.
+`**bold**` `*italic*` `__underline__` `~~strike~~` `||spoiler||` `==highlight==` `^superscript^` ```code```, `# heading`, `> quote`, `- list`, `1. list`, code blocks, `---` and `[text](https://…)`.
 
 More: [API](API.md) · [Architecture](ARCHITECTURE.md) · [Database](DATABASE.md) · [Deployment](DEPLOYMENT.md) · [Status](PROJECT_STATUS.md)

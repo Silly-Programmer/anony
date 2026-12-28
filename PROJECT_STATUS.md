@@ -1,16 +1,19 @@
-# Status (27 December 2026)
+# Status
 
 ## Built
-Anonymous identity, posts, replies, likes, feeds, reports, strikes and appeals, admin sign-in, audit log, alerts, image checks (development only), Rules page.
 
-## Not done
-- Not deployed yet.
-- No automated tests (removed by choice).
-- Image thresholds not calibrated; uploads and 18+ stay off in production.
-- No complaint contact published.
+Anonymous identity, posts, replies (threads up to 50 levels), likes with live totals, feeds (latest and popular, general and 18+), reports with a distinct-reporter hide threshold, strikes, manual pauses and appeals, admin sign-in, audit log, alerts, the multi-tab admin desk, site announcements, image checks with spoiler flags, Rules page, About page.
+
+## Known gaps
+
+- Image thresholds are not calibrated against a lawful test set.
+- Known-abuse hash matching is not built.
+- No complaint contact is published.
 - "Liked" filters only the posts already loaded.
-- Closing the composer keeps image previews in memory until reload.
-- The paused-visitor check still sits in `app.ts`.
+- Rate limits live in memory, so only one API instance is safe.
+- The authenticator secret is stored unencrypted in the database.
+- Clearing cookies gives a new identity, so strikes can be evaded.
 
 ## Next
-Deploy the text-only version and check it by hand.
+
+Calibrate moderation thresholds and add known-abuse hash matching before a real launch.

@@ -19,7 +19,7 @@ const URGENT = ["child_safety", "intimate_image", "illegal"];
 
 const target = { target_type: z.enum(["post", "comment"]), target_id: z.uuid() };
 const report = z.strictObject({ ...target, category: z.enum([...URGENT, "adult", "harassment", "spam", "other"]) });
-const decision = z.strictObject({ ...target, action: z.enum(["remove", "strike", "dismiss"]) });
+const decision = z.strictObject({ ...target, action: z.enum(["remove", "dismiss"]) });
 
 export function reportRoutes(
   app: FastifyInstance,
@@ -28,6 +28,8 @@ export function reportRoutes(
 ): void {
   const { pool, identity, settings, admin, preserveDays } = deps;
   const limiter = createRateLimiter({ limit: settings.per_hour, window_seconds: 3600, max_keys: deps.max_tracked_clients });
+  // Per-address limiter: report floods from rotating cookies are still limited.
+  const addresses = createRateLimiter({ limit: 20, window_seconds: 3600, max_keys: deps.max_tracked_clients });
 
   const load = (type: "post" | "comment", id: string) =>
     type === "post" ? posts.forModeration(pool, id) : comments.forModeration(pool, id);
@@ -35,6 +37,7 @@ export function reportRoutes(
   app.post("/api/v1/reports", async (request, reply) => {
     const input = parse(report, request.body);
     if (!(await load(input.target_type, input.target_id))) throw notFound();
+    enforce(addresses, request.clientKey, reply);
     const visitor = await identity.ensure(request, reply);
     enforce(limiter, visitor.id, reply);
     const urgent = URGENT.includes(input.category);
@@ -81,12 +84,6 @@ export function reportRoutes(
       if (!removing && input.target_type === "comment") {
         const postId = await comments.unhide(client, input.target_id);
         if (postId) await posts.adjustReplies(client, postId, 1);
-      }
-      if (input.action === "strike" && content.author_id) {
-        await deps.strike(client, {
-          visitorId: content.author_id, type: input.target_type, targetId: input.target_id,
-          reason: "Reported content that broke the rules", restorable: true,
-        });
       }
       // The author may have deleted it meanwhile. A decision must not let the evidence vanish.
       if (content.deleted_at) {

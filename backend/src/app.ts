@@ -8,7 +8,6 @@ import { registerSecurity, securitySchema, type SecurityOptions } from "./core/s
 import { createIdentity, identityRoutes, identitySchema, type IdentitySecrets } from "./features/anonymous_identity/index.ts";
 import { adminAuth, adminSchema } from "./features/admin_auth/index.ts";
 import * as audit from "./features/audit/index.ts";
-import { createEnforcement, enforcementRoutes, rejectImagePost, enforcementSchema } from "./features/enforcement/index.ts";
 import { commentRoutes, commentsSchema } from "./features/comments/index.ts";
 import { feedsSchema, validateFeeds } from "./features/feeds/config.ts";
 import { feedRoutes } from "./features/feeds/routes.ts";
@@ -18,6 +17,8 @@ import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
 import { createS3Storage, type ObjectStorage } from "./core/storage.ts";
 import { createEngine, createModeration, moderationRoutes, moderationSchema, type Classifier, type Engine } from "./features/moderation/index.ts";
 import { eraseRoutes } from "./features/erasure/admin.ts";
+import { pauseRoutes, until as pausedUntil } from "./features/pauses/index.ts";
+import { AppError } from "./core/errors.ts";
 import { adminDeskRoutes } from "./features/admin_desk/index.ts";
 import { announcementRoutes } from "./features/announcements/index.ts";
 import { registerAlerts } from "./features/alerts/index.ts";
@@ -39,7 +40,6 @@ const settingsSchema = z.strictObject({
   uploads: uploadsSchema,
   moderation: moderationSchema,
   admin_auth: adminSchema,
-  enforcement: enforcementSchema,
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -106,14 +106,22 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
     });
     identityRoutes(app, identity);
 
-    const enforcement = createEnforcement(pool, settings.enforcement);
-    const preserveDays = settings.enforcement.preserve_days;
+    const preserveDays = settings.moderation.preserve_days;
     // One gate for every way of publishing. It must be added before those routes.
     const gated = new Set(["POST /api/v1/posts", "POST /api/v1/posts/:id/comments", "POST /api/v1/uploads"]);
     app.addHook("preHandler", async (request, reply) => {
       if (!gated.has(`${request.method} ${request.routeOptions.url}`)) return;
       const visitor = await identity.identify(request, reply);
-      if (visitor) await enforcement.assertAllowed(visitor.id);
+      if (visitor) {
+        const until = await pausedUntil(pool, visitor.id);
+        if (until) {
+          throw new AppError(
+            403,
+            "paused",
+            `Posting is paused until ${until.toISOString().slice(0, 16).replace("T", " ")} UTC.`,
+          );
+        }
+      }
     });
     const admin = adminAuth(app, {
       pool, settings: settings.admin_auth, secure: secrets.security.require_proxy,
@@ -123,13 +131,13 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
     audit.auditRoutes(app, pool, admin);
     announcementRoutes(app, pool, admin);
     adminDeskRoutes(app, pool, admin);
-    enforcementRoutes(app, { pool, identity, settings: settings.enforcement, admin });
 
     const { posts, comments, reactions, reports, feeds, moderation: rules } = settings;
     const uploads = secrets.uploads && createUploads(pool, secrets.uploads.storage, settings.uploads);
     const moderation = uploads && rules.enabled ? createModeration(pool, uploads, rules, feeds.nsfw_feed_enabled) : undefined;
 
     eraseRoutes(app, { pool, admin, files: uploads, preserveDays });
+    pauseRoutes(app, { pool, identity, admin, max_tracked_clients: settings.security.max_tracked_clients });
 
     // Social features need an identity, so they live inside this block. Each has its own switch.
     const shared = { pool, identity, max_tracked_clients: settings.security.max_tracked_clients };
@@ -141,7 +149,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
       }
       // Without moderation, images stay in quarantine and their posts are never published.
       if (moderation) {
-        moderationRoutes(app, { moderation, admin, onRejected: rejectImagePost(enforcement, preserveDays) });
+        moderationRoutes(app, { moderation, admin });
         if (classifier) {
           engine = createEngine({
             moderation, files: uploads!, classifier, timeoutSeconds: rules.job_timeout_seconds,
@@ -155,7 +163,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
       feedRoutes(app, { pool, identity, posts, comments, uploads, nsfwEnabled, generalEnabled: feeds.general_feed_enabled });
       if (comments.enabled) commentRoutes(app, { ...shared, settings: comments, nsfwEnabled });
       if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions, nsfwEnabled });
-      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, admin, preserveDays, strike: enforcement.strike });
+      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, admin, preserveDays });
     }
   }
   return Object.assign(app, { engine, cleanUp });

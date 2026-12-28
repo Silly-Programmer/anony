@@ -82,12 +82,3 @@ export async function dismissed(pool: Pool, limit: number): Promise<Array<Target
   return result.rows;
 }
 
-/** Possible evidence: an urgent report that is still open, or was upheld within the preservation period. */
-export async function mustKeep(client: PoolClient, targetIds: string[], days: number): Promise<boolean> {
-  const result = await client.query(
-    `SELECT 1 FROM reports WHERE target_id = ANY($1::uuid[]) AND urgent
-        AND (state = 'open' OR (state = 'removed' AND created_at > now() - make_interval(days => $2))) LIMIT 1`,
-    [targetIds, days],
-  );
-  return result.rows.length > 0;
-}

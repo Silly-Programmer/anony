@@ -67,8 +67,6 @@ function described(status: number, code: string, words: Words, retryAfter = 0): 
 
 function failure(status: number, body: { error?: { code?: string; message?: string } } | null, retryAfter: number): ApiError {
   const code = body?.error?.code ?? "unknown";
-  // The pause notice listens for this.
-  if (code === "paused" && typeof window !== "undefined") window.dispatchEvent(new Event("standing"));
   return described(status, code, explain(status, code, body?.error?.message), retryAfter);
 }
 

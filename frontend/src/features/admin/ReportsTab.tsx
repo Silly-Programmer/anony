@@ -15,7 +15,7 @@ interface Report {
   content: Content | null;
 }
 
-type Action = "remove" | "strike" | "dismiss";
+type Action = "remove" | "dismiss";
 const target = (report: Report) => ({ target_type: report.target_type, target_id: report.target_id });
 const decide = (report: Report, action: Action) => apiSend("POST", "/v1/admin/decisions", { ...target(report), action });
 const name = (category: string) => (category.charAt(0).toUpperCase() + category.slice(1)).replaceAll("_", " ");
@@ -78,7 +78,6 @@ export function ReportsTab({ act, busy, tick, fail, focus, onErase }: TabProps &
                 <button className={`button-quiet ${big}`} disabled={busy} onClick={() => act("Kept", () => decide(report, "dismiss"))}>Keep</button>
                 <button className={`button-quiet ${big}`} disabled={busy} onClick={() => act("Author paused for 24 hours", () => apiSend("POST", "/v1/admin/pauses", { ...target(report), hours: 24 }), "Pause this author for 24 hours, without a strike?")}>Pause 24 h</button>
                 <button className={quietDanger} disabled={busy} onClick={() => act("Removed", () => decide(report, "remove"), "Remove this?")}>Remove</button>
-                <button className={quietDanger} disabled={busy} onClick={() => act("Removed with a strike", () => decide(report, "strike"), "Remove this and give the author a strike?")}>Remove and strike</button>
                 <button className={`${danger} col-span-2`} disabled={busy} onClick={() => onErase(report.target_id)}>Delete forever…</button>
               </Buttons>
             </div>

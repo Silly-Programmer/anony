@@ -22,15 +22,17 @@ Text only: Neon (database), Render (API), Cloudflare Pages (site). Free plans ch
 | `ALERT_WEBHOOK_URL` | Render, optional | Report and appeal alerts |
 | `API_ORIGIN` | Pages | The API's `https://` address |
 | `IDENTITY_SECRET_PREVIOUS` | Render, rarely | Only while changing the secret |
+| `S3_BUCKET_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Render | Private image bucket, when uploads are on |
+| `S3_REGION` | Render, optional | Defaults to `auto` |
 
 ## Good to know
 
 - Production does not migrate on start. Run `migrate` yourself after adding a migration.
 - The Docker image has no scripts, so create admins from your computer.
-- A free Render service sleeps when idle; the site shows "Waking the server".
+- A free Render service sleeps when idle; the site shows a "waking the server" notice and retries reading requests for up to 100 seconds.
 - Neon's free restore window is short. Export a backup now and then.
 - Posting refused on the live site usually means `APP__SECURITY__PUBLIC_ORIGIN` does not match the address.
-- Security headers come from `frontend/public/_headers`.
+- `config/production.toml` enables the 18+ feed and image uploads. Both require `moderation.enabled = true`; uploads additionally require `uploads.allow_in_production = true`.
 
 ## Memory on a 512 MB server
 

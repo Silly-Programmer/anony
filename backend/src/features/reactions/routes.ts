@@ -16,6 +16,8 @@ export function reactionRoutes(
 ): void {
   const { pool, identity, settings } = deps;
   const limiter = createRateLimiter({ limit: settings.per_minute, window_seconds: 60, max_keys: deps.max_tracked_clients });
+  // Per-address limiter: a visitor who clears cookies still shares one address.
+  const addresses = createRateLimiter({ limit: 120, window_seconds: 60, max_keys: deps.max_tracked_clients });
 
   const publish = liveLikes(app);
 
@@ -31,6 +33,7 @@ export function reactionRoutes(
 
   async function handle(target: repository.Target, liked: boolean, request: FastifyRequest, reply: FastifyReply) {
     const id = idParam(request.params);
+    enforce(addresses, request.clientKey, reply);
     const visitor = await identity.ensure(request, reply);
     enforce(limiter, visitor.id, reply);
     const count = await transaction(pool, async (client) => {

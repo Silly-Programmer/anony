@@ -3,7 +3,7 @@ export { commentsSchema, type CommentsSettings } from "./config.ts";
 export { countLikes, forModeration, remove, thread } from "./repository.ts";
 export { commentRoutes } from "./routes.ts";
 export { commentView } from "./service.ts";
-export { restore, under } from "./repository.ts";
+export { under } from "./repository.ts";
 export { hide, unhide } from "./repository.ts";
 export { likeCount } from "./repository.ts";
 export { keep, recentIds } from "./repository.ts";

@@ -3,7 +3,6 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Banner } from "@/features/announcements/Banner";
-import { Standing } from "@/features/enforcement/Standing";
 import { WriteDialog } from "@/features/posts/WriteDialog";
 import { OfflineBanner } from "@/shared/ui/OfflineBanner";
 import { Toaster } from "@/shared/ui/toast";
@@ -26,7 +25,6 @@ export function Chrome({ children }: { children: ReactNode }) {
             <main className="min-h-screen w-full min-w-0 flex-1 border-line px-(--gutter) pt-5 pb-28 lg:border-r md:pb-10">
               {notices}
               <Banner />
-              <Standing />
               {children}
             </main>
             <RightRail />

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { parse } from "../../core/input.ts";
 import type { AdminGuard } from "../admin_auth/index.ts";
 import * as comments from "../comments/index.ts";
-import { activePauses, openAppeals } from "../enforcement/index.ts";
+import { activePauses } from "../pauses/index.ts";
 import * as posts from "../posts/index.ts";
 import { countOpen, dismissed } from "../reports/index.ts";
 import { describe } from "../review_context/index.ts";
@@ -16,10 +16,10 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 export function adminDeskRoutes(app: FastifyInstance, pool: Pool, admin: AdminGuard): void {
   app.get("/api/v1/admin/overview", async (request) => {
     await admin(request);
-    const [reports, appeals, images, today, pauses] = await Promise.all([
-      countOpen(pool), openAppeals(pool), heldCount(pool), posts.countRecent(pool), activePauses(pool),
+    const [reports, images, today, pauses] = await Promise.all([
+      countOpen(pool), heldCount(pool), posts.countRecent(pool), activePauses(pool),
     ]);
-    return { open_reports: reports, open_appeals: appeals, held_images: images, posts_today: today, active_pauses: pauses };
+    return { open_reports: reports, open_appeals: 0, held_images: images, posts_today: today, active_pauses: pauses };
   });
 
   // No query: newest posts and replies. A query: the post or reply with that id or link.

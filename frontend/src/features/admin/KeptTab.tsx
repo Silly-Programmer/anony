@@ -9,7 +9,9 @@ interface Item {
   until?: string;
   keep_until?: string | null;
   categories?: string[];
-  content: Content | null;
+  target_type?: "post" | "comment";
+  target_id?: string;
+  content?: Content | null;
 }
 
 const VIEWS = [["paused", "Paused authors"], ["preserved", "Held for legal reasons"], ["dismissed", "Kept after report"]] as const;
@@ -44,7 +46,13 @@ export function KeptTab({ act, busy, tick, fail }: TabProps) {
           {data.items.map((item) => (
             <article key={item.id} className={`${card} space-y-3`}>
               <p className="text-sm font-semibold text-muted">{note(item)}</p>
+              {item.content ? (
               <Quote content={item.content} />
+            ) : item.target_id ? (
+              <p className="font-mono text-xs text-muted">
+                {item.target_type === "comment" ? "reply" : "post"}#{item.target_id.slice(-6)}
+              </p>
+            ) : null}
               {view === "paused" && (
                 <Buttons>
                   <button className={`button-quiet ${big}`} disabled={busy} onClick={() => act("Unpaused", () => apiSend("POST", `/v1/admin/pauses/${item.id}/lift`), "Let this author post again?")}>Unpause</button>

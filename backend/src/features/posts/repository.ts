@@ -143,9 +143,6 @@ export async function remove(client: PoolClient, id: string, preserveDays: numbe
   await client.query("UPDATE posts SET status = 'removed', preserve_until = now() + make_interval(days => $2) WHERE id = $1", [id, preserveDays]);
 }
 
-export async function restore(client: PoolClient, id: string): Promise<void> {
-  await client.query("UPDATE posts SET status = 'published', preserve_until = NULL WHERE id = $1 AND status = 'removed'", [id]);
-}
 
 /** Deleted or removed posts whose preservation period is over. `recent` = removed less than a day ago. */
 export async function erasable(client: PoolClient): Promise<Array<{ id: string; recent: boolean }>> {

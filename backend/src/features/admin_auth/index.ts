@@ -38,6 +38,10 @@ export function adminAuth(
   const { pool, settings, secure } = deps;
   const name = secure ? "__Host-admin" : "admin";
   const limiter = createRateLimiter({ limit: settings.logins_per_15_minutes, window_seconds: 900, max_keys: deps.max_tracked_clients });
+  // Per-address limiter on sign-in attempts, so clearing cookies does not reset it.
+  const addresses = createRateLimiter({ limit: 10, window_seconds: 900, max_keys: deps.max_tracked_clients });
+  // Per-address limiter on authenticated admin writes (any POST/PUT/DELETE in the guard).
+  const writes = createRateLimiter({ limit: 60, window_seconds: 60, max_keys: deps.max_tracked_clients });
   const digest = (token: string) => createHash("sha256").update(token).digest();
   const cookie = (value: string, age: number) =>
     `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? "; Secure" : ""}`;
@@ -48,6 +52,7 @@ export function adminAuth(
   const decoy = hash(randomBytes(16).toString("hex"));
 
   app.post("/api/v1/admin/session", async (request, reply) => {
+    enforce(addresses, request.clientKey, reply);
     enforce(limiter, request.clientKey, reply);
     const input = parse(login, request.body);
     const admin = await repository.findAdmin(pool, input.username);
@@ -75,6 +80,11 @@ export function adminAuth(
     const admin = value && (await repository.sessionUser(pool, digest(value)));
     if (!admin) throw new AppError(401, "signed_out", "Your session has ended. Sign in again.");
     if (request.method !== "GET") {
+      // Address limiter on authenticated admin writes.
+      const wait = writes.hit(request.clientKey);
+      if (wait > 0) {
+        throw new AppError(429, "rate_limited", "Too many admin actions. Please wait and try again.");
+      }
       await deps.audit(request, admin, `${request.method} ${request.routeOptions.url}`, { ...(request.params as object), ...(request.body as object) });
     }
     return admin;

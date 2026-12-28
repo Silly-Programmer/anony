@@ -44,7 +44,6 @@ export function ContentTab({ act, busy, tick, fail, initial, onErase }: TabProps
               {item.status !== "removed" && (
                 <>
                   <button className={quietDanger} disabled={busy} onClick={() => act("Removed", remove(item, "remove"), "Remove this?")}>Remove</button>
-                  <button className={quietDanger} disabled={busy} onClick={() => act("Removed with a strike", remove(item, "strike"), "Remove this and give the author a strike?")}>Remove and strike</button>
                 </>
               )}
               <button className={danger} disabled={busy} onClick={() => onErase(item.id)}>Delete forever…</button>

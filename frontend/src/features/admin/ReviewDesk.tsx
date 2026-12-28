@@ -6,7 +6,6 @@ import { apiGet, apiSend, ApiError, errorText } from "@/shared/api-client";
 import { Icon } from "@/shared/ui/Icon";
 import { timeAgo, useNow } from "@/shared/ui/time";
 import { notify } from "@/shared/ui/toast";
-import { AppealsTab } from "./AppealsTab";
 import { ContentTab } from "./ContentTab";
 import { DeleteTab } from "./DeleteTab";
 import { HistoryTab } from "./HistoryTab";
@@ -27,7 +26,6 @@ interface Overview {
 const SECTIONS = [
   { id: "reports", label: "Reports", icon: "flag", group: "Queues", hint: "What visitors have flagged, urgent first." },
   { id: "images", label: "Images held", icon: "image", group: "Queues", hint: "Uploads waiting for a decision." },
-  { id: "appeals", label: "Appeals", icon: "scale", group: "Queues", hint: "Strikes, and authors asking for them to be lifted." },
   { id: "kept", label: "Kept & paused", icon: "pause", group: "Queues", hint: "Paused authors, held content and dismissed reports." },
   { id: "delete", label: "Delete forever", icon: "trash", group: "Tools & logs", hint: "Permanent removal by ID or link." },
   { id: "content", label: "All content", icon: "list", group: "Tools & logs", hint: "Newest posts and replies, or find one." },
@@ -38,7 +36,6 @@ type Section = (typeof SECTIONS)[number]["id"];
 
 const STATS: ReadonlyArray<readonly [string, keyof Overview, Section]> = [
   ["Open reports", "open_reports", "reports"],
-  ["Appeals", "open_appeals", "appeals"],
   ["Images held", "held_images", "images"],
   ["Posts, 24 h", "posts_today", "content"],
   ["Paused now", "active_pauses", "kept"],
@@ -255,7 +252,6 @@ export function ReviewDesk() {
             </>
           )}
           {section === "images" && <ImagesTab {...shared} />}
-          {section === "appeals" && <AppealsTab {...shared} />}
           {section === "kept" && <KeptTab {...shared} />}
           {section === "delete" && <DeleteTab {...shared} initial={search} />}
           {section === "content" && <ContentTab {...shared} initial={search} onErase={(id) => open("delete", id)} />}

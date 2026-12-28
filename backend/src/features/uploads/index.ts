@@ -6,4 +6,3 @@ export { createUploads, type ImageView, type Uploads } from "./service.ts";
 export { eraseRows, postsWithFiles } from "./repository.ts";
 export { heldCount } from "./repository.ts";
 export { storedFor } from "./repository.ts";
-export { allFor } from "./repository.ts";

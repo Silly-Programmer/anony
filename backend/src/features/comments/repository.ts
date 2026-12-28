@@ -101,13 +101,6 @@ export async function unhide(client: PoolClient, id: string): Promise<string | n
   return result.rows[0]?.post_id ?? null;
 }
 
-export async function restore(client: PoolClient, id: string): Promise<string | null> {
-  const result = await client.query(
-    "UPDATE comments SET status = 'published', preserve_until = NULL WHERE id = $1 AND status = 'removed' AND deleted_at IS NULL RETURNING post_id",
-    [id],
-  );
-  return result.rows[0]?.post_id ?? null;
-}
 
 /** Comment ids under each post, and whether any of them is still being preserved. */
 export async function under(client: PoolClient, postIds: string[]): Promise<Array<{ id: string; post_id: string; preserved: boolean }>> {
