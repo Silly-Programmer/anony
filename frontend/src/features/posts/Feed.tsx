@@ -125,9 +125,41 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
   }, []);
 
   useEffect(() => {
-    if (!saved) void load();
-    else requestAnimationFrame(() => window.scrollTo(0, saved.y));
+    if (!saved) {
+      void load();
+      return;
+    }
+    // Returning to a cached feed: show it at once, keep the scroll position,
+    // and quietly ask the server for the current numbers.
+    requestAnimationFrame(() => window.scrollTo(0, saved.y));
+    void revalidate();
   }, [load, saved]);
+  // Ask the server for the top of the feed and merge the result into what is on
+  // screen. No loading state: the existing list stays until values differ.
+  const revalidate = useCallback(async () => {
+    try {
+      const page = await apiGet<Page>("/v1/posts?sort=" + sort + "&rating=" + rating);
+      const fresh = new Map(page.posts.map((p) => [p.id, p]));
+      setPosts((old) => {
+        const merged = old.map((p) => {
+          const latest = fresh.get(p.id);
+          if (!latest) return p;
+          if (latest.like_count === p.like_count && latest.reply_count === p.reply_count && latest.liked === p.liked) return p;
+          return { ...p, like_count: latest.like_count, reply_count: latest.reply_count, liked: latest.liked };
+        });
+        const known = new Set(merged.map((p) => p.id));
+        const added = page.posts.filter((p) => !known.has(p.id));
+        if (added.length) setIncoming((current) => {
+          const have = new Set(current.map((p) => p.id));
+          return [...added.filter((p) => !have.has(p.id)), ...current];
+        });
+        return merged;
+      });
+    } catch {
+      // A failed silent refresh is not worth a notice; the old snapshot stays.
+    }
+  }, [sort, rating]);
+
   useEffect(() => {
     if (!loading) cache.set(id, { posts, next, y: cache.get(id)?.y ?? 0, at: Date.now() });
   }, [id, posts, next, loading]);
