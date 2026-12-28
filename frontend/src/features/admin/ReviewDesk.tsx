@@ -14,6 +14,7 @@ import { KeptTab } from "./KeptTab";
 import { NoticeTab } from "./NoticeTab";
 import { ReportsTab } from "./ReportsTab";
 import { Badge, big, card, Chips, field, type Act } from "./shared";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 
 interface Overview {
   open_reports: number;
@@ -72,6 +73,7 @@ export function ReviewDesk() {
   const [tick, setTick] = useState(0);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmState, setConfirmState] = useState<{ message: string; run: () => void } | null>(null);
   const working = useRef(false);
   const wasIn = useRef(false);
   const now = useNow(15_000);
@@ -116,20 +118,27 @@ export function ReviewDesk() {
   }, [signedIn]);
 
   const act: Act = async (done, change, confirm) => {
-    if (working.current || (confirm && !window.confirm(confirm))) return;
-    working.current = true;
-    setBusy(true);
-    try {
-      await change();
-      setProblem("");
-      notify(done);
-    } catch (error) {
-      notify(errorText(error), "error");
-      fail(error);
+    if (working.current) return;
+    const run = async () => {
+      working.current = true;
+      setBusy(true);
+      try {
+        await change();
+        setProblem("");
+        notify(done);
+      } catch (error) {
+        notify(errorText(error), "error");
+        fail(error);
+      }
+      working.current = false;
+      setBusy(false);
+      refresh();
+    };
+    if (confirm) {
+      setConfirmState({ message: confirm, run });
+      return;
     }
-    working.current = false;
-    setBusy(false);
-    refresh();
+    await run();
   };
 
   async function signIn(event: FormEvent) {
@@ -258,6 +267,17 @@ export function ReviewDesk() {
           {section === "notice" && <NoticeTab {...shared} />}
         </div>
       </div>
+      {confirmState && (
+        <ConfirmDialog
+          message={confirmState.message}
+          onClose={() => setConfirmState(null)}
+          onConfirm={() => {
+            const run = confirmState.run;
+            setConfirmState(null);
+            void run();
+          }}
+        />
+      )}
     </div>
   );
 }
