@@ -147,7 +147,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
       postRoutes(app, { ...shared, settings: posts, nsfwEnabled, uploads, queue: moderation, notify });
       feedRoutes(app, { pool, identity, posts, comments, uploads, nsfwEnabled, generalEnabled: feeds.general_feed_enabled });
       if (comments.enabled) commentRoutes(app, { ...shared, settings: comments, nsfwEnabled, notify });
-      if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions, nsfwEnabled });
+      if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions, nsfwEnabled, publish: live });
       if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, admin, preserveDays, notify });
     }
   }

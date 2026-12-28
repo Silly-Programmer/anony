@@ -6,20 +6,18 @@ import { createRateLimiter, enforce } from "../../core/rate_limit.ts";
 import type { Identity } from "../anonymous_identity/index.ts";
 import * as comments from "../comments/index.ts";
 import * as posts from "../posts/index.ts";
-import { liveLikes } from "./live.ts";
 import type { ReactionsSettings } from "./config.ts";
 import * as repository from "./repository.ts";
 
 export function reactionRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; settings: ReactionsSettings; max_tracked_clients: number; nsfwEnabled: boolean },
+  deps: { pool: Pool; identity: Identity; settings: ReactionsSettings; max_tracked_clients: number; nsfwEnabled: boolean; publish: (target: "posts" | "comments", id: string, count: number) => void },
 ): void {
-  const { pool, identity, settings } = deps;
+  const { pool, identity, settings, publish } = deps;
   const limiter = createRateLimiter({ limit: settings.per_minute, window_seconds: 60, max_keys: deps.max_tracked_clients });
   // Per-address limiter: a visitor who clears cookies still shares one address.
   const addresses = createRateLimiter({ limit: 120, window_seconds: 60, max_keys: deps.max_tracked_clients });
 
-  const publish = liveLikes(app);
   // publish() is callable and also has .notify; routes keep calling it for likes.
 
   // Throws (and so rolls the like back) unless the target and its post are visible.
