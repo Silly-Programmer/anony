@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiGet, apiSend, ApiError, errorText } from "@/shared/api-client";
 import { Icon } from "@/shared/ui/Icon";
+import { useConfirm } from "@/shared/ui/ConfirmDialog";
 import { timeAgo, useNow } from "@/shared/ui/time";
 import { notify } from "@/shared/ui/toast";
 import { ContentTab } from "./ContentTab";
@@ -75,6 +76,7 @@ export function ReviewDesk() {
   const [busy, setBusy] = useState(false);
   const [confirmState, setConfirmState] = useState<{ message: string; run: () => void } | null>(null);
   const working = useRef(false);
+  const askConfirm = useConfirm();
   const wasIn = useRef(false);
   const now = useNow(15_000);
 
@@ -119,26 +121,20 @@ export function ReviewDesk() {
 
   const act: Act = async (done, change, confirm) => {
     if (working.current) return;
-    const run = async () => {
-      working.current = true;
-      setBusy(true);
-      try {
-        await change();
-        setProblem("");
-        notify(done);
-      } catch (error) {
-        notify(errorText(error), "error");
-        fail(error);
-      }
-      working.current = false;
-      setBusy(false);
-      refresh();
-    };
-    if (confirm) {
-      setConfirmState({ message: confirm, run });
-      return;
+    if (confirm && !(await askConfirm({ message: confirm, confirmLabel: "Yes, continue" }))) return;
+    working.current = true;
+    setBusy(true);
+    try {
+      await change();
+      setProblem("");
+      notify(done);
+    } catch (error) {
+      notify(errorText(error), "error");
+      fail(error);
     }
-    await run();
+    working.current = false;
+    setBusy(false);
+    refresh();
   };
 
   async function signIn(event: FormEvent) {
