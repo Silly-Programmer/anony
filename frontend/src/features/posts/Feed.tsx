@@ -44,6 +44,7 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
   const visible = useRef(new Set<string>());
   // Posts flagged removed while on screen; dropped once they scroll away.
   const stale = useRef(new Set<string>());
+  const seenComments = useRef(new Set<string>());
 
   const load = useCallback(
     async (cursor?: string) => {
@@ -225,10 +226,17 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
       if (document.visibilityState === "visible" && navigator.onLine !== false) void pollForNewer();
     };
     const onEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: string; id: string; nsfw?: boolean }>).detail;
+      const detail = (event as CustomEvent<{ type: string; id: string; nsfw?: boolean; postId?: string }>).detail;
       if (detail.type === "post-removed") {
         setPosts((old) => old.filter((p) => p.id !== detail.id));
         setIncoming((old) => old.filter((p) => p.id !== detail.id));
+      } else if (detail.type === "comment-new") {
+        const postId = detail.postId;
+        if (postId && !seenComments.current.has(detail.id)) {
+          seenComments.current.add(detail.id);
+          setPosts((old) => old.map((p) => (p.id === postId ? { ...p, reply_count: p.reply_count + 1 } : p)));
+          window.dispatchEvent(new CustomEvent("comment-added", { detail: { postId } }));
+        }
       } else if (detail.type === "post-new" || detail.type === "post-changed") {
         seen();
       }
@@ -238,7 +246,7 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
       let data: { target?: string; type?: string };
       try { data = JSON.parse(message.data); } catch { return; }
       // Like events are handled by LikeButton; feed events come through here.
-      if (data.type === "post-new" || data.type === "post-changed" || data.type === "post-removed") {
+      if (data.type === "post-new" || data.type === "post-changed" || data.type === "post-removed" || data.type === "comment-new") {
         window.dispatchEvent(new CustomEvent("feed-event", { detail: data }));
       }
     };
