@@ -82,21 +82,32 @@ export function PostItem({ post, onDeleted, full, rank, moved }: { post: Post; o
           {post.mine && <span className="font-mono text-xs text-accent">yours</span>}
           {post.nsfw && <span className="rounded-full border border-danger px-2 font-mono text-xs text-danger">18+</span>}
         </p>
-        {!published && <p role="status" className="panel mt-2 text-sm text-muted">{NOTICES[post.status as keyof typeof NOTICES]}</p>}
-        {moved && <p role="status" className="panel mt-2 text-sm text-muted">The image check moved this post to the <Link href="/nsfw" className="text-accent underline">18+ section</Link>.</p>}
-        <div onClick={open} className={full ? "" : "cursor-pointer"}>
-          {post.body && <RichText text={post.body} className={`mt-2 ${full ? "text-lg" : "max-h-48 overflow-hidden"}`} />}
-          {!full && (post.body.length > 500 || post.body.split("\n").length > 8) && <Link href={href} className="text-sm text-accent">Read more</Link>}
-          <Gallery images={post.images} sensitive={post.nsfw} />
-        </div>
-        <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1 sm:gap-4">
-          {published && <LikeButton target="posts" id={post.id} liked={post.liked} count={post.like_count} />}
-          {published && !full && <Link href={href} className="action" aria-label={`Replies: ${post.reply_count}`}><Icon name="reply" />{post.reply_count}</Link>}
-          {post.mine
-            ? <button onClick={() => setConfirming(true)} className="action ml-auto" aria-label="Delete post"><Icon name="trash" /></button>
-            : <ReportButton type="post" id={post.id} />}
-          {!full && !post.mine && <button className="action text-sm" onClick={() => { hidePost(post.id); setHidden("now"); }}>Hide</button>}
-        </div>
+        {post.status === "removed" ? (
+          <div className="mt-2 space-y-2">
+            <p role="status" className="panel text-sm text-muted">{NOTICES.removed}</p>
+            {post.mine && (
+              <button onClick={() => setConfirming(true)} className="action ml-auto" aria-label="Delete post"><Icon name="trash" /></button>
+            )}
+          </div>
+        ) : (
+          <>
+            {!published && <p role="status" className="panel mt-2 text-sm text-muted">{NOTICES[post.status as keyof typeof NOTICES]}</p>}
+            {moved && <p role="status" className="panel mt-2 text-sm text-muted">The image check moved this post to the <Link href="/nsfw" className="text-accent underline">18+ section</Link>.</p>}
+            <div onClick={open} className={full ? "" : "cursor-pointer"}>
+              {post.body && <RichText text={post.body} className={`mt-2 ${full ? "text-lg" : "max-h-48 overflow-hidden"}`} />}
+              {!full && (post.body.length > 500 || post.body.split("\n").length > 8) && <Link href={href} className="text-sm text-accent">Read more</Link>}
+              <Gallery images={post.images} sensitive={post.nsfw} />
+            </div>
+            <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1 sm:gap-4">
+              {published && <LikeButton target="posts" id={post.id} liked={post.liked} count={post.like_count} />}
+              {published && !full && <Link href={href} className="action" aria-label={`Replies: ${post.reply_count}`}><Icon name="reply" />{post.reply_count}</Link>}
+              {post.mine
+                ? <button onClick={() => setConfirming(true)} className="action ml-auto" aria-label="Delete post"><Icon name="trash" /></button>
+                : <ReportButton type="post" id={post.id} />}
+              {!full && !post.mine && <button className="action text-sm" onClick={() => { hidePost(post.id); setHidden("now"); }}>Hide</button>}
+            </div>
+          </>
+        )}
         {confirming && <ConfirmDelete what="post" onConfirm={remove} onClose={() => setConfirming(false)} />}
         {problem && <p role="alert" className="mt-2 text-sm text-danger">{problem}</p>}
       </div>
