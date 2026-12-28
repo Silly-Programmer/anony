@@ -10,7 +10,7 @@ import { adminAuth, adminSchema } from "./features/admin_auth/index.ts";
 import * as audit from "./features/audit/index.ts";
 import { commentRoutes, commentsSchema } from "./features/comments/index.ts";
 import { feedsSchema, validateFeeds } from "./features/feeds/config.ts";
-import { feedRoutes } from "./features/feeds/routes.ts";
+import { feedRoutes, invalidateFeeds } from "./features/feeds/routes.ts";
 import { postRoutes, postsSchema } from "./features/posts/index.ts";
 import { reactionRoutes, reactionsSchema, liveLikes } from "./features/reactions/index.ts";
 import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
@@ -121,7 +121,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
 
     const { posts, comments, reactions, reports, feeds, moderation: rules } = settings;
     const uploads = secrets.uploads && createUploads(pool, secrets.uploads.storage, settings.uploads);
-    const moderation = uploads && rules.enabled ? createModeration(pool, uploads, rules, feeds.nsfw_feed_enabled, notify) : undefined;
+    const moderation = uploads && rules.enabled ? createModeration(pool, uploads, rules, feeds.nsfw_feed_enabled, notify, invalidateFeeds) : undefined;
 
     eraseRoutes(app, { pool, admin, files: uploads });
     // Social features need an identity, so they live inside this block. Each has its own switch.
@@ -144,11 +144,11 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
           app.addHook("onClose", () => engine!.stop());
         }
       }
-      postRoutes(app, { ...shared, settings: posts, nsfwEnabled, uploads, queue: moderation, notify });
+      postRoutes(app, { ...shared, settings: posts, nsfwEnabled, uploads, queue: moderation, notify, invalidate: invalidateFeeds });
       feedRoutes(app, { pool, identity, posts, comments, uploads, nsfwEnabled, generalEnabled: feeds.general_feed_enabled });
-      if (comments.enabled) commentRoutes(app, { ...shared, settings: comments, nsfwEnabled, notify });
-      if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions, nsfwEnabled, publish: live });
-      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, admin, preserveDays, notify });
+      if (comments.enabled) commentRoutes(app, { ...shared, settings: comments, nsfwEnabled, notify, invalidate: invalidateFeeds });
+      if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions, nsfwEnabled, publish: live, invalidate: invalidateFeeds });
+      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, admin, preserveDays, notify, invalidate: invalidateFeeds });
     }
   }
   return Object.assign(app, { engine, cleanUp });

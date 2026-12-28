@@ -88,17 +88,20 @@ export function registerSecurity(app: FastifyInstance, options: SecurityOptions)
       throw new AppError(403, "forbidden", "This request is not allowed.");
     }
 
-    // Cheap reads cost a tenth of a request; writes and admin cost more. A browsing
-    // session never drains the bucket, but a script hammering writes still does.
+    // Reads are cheap: they hit the in-memory read cache and are not charged.
+    // Writes, the SSE stream and admin calls still count, so a script hammering
+    // writes is slowed down while a normal browsing session never is.
     const route = request.routeOptions.url ?? "";
-    const read = request.method === "GET";
-    const admin = route.startsWith("/api/v1/admin/");
-    const stream = route === "/api/v1/reactions/stream";
-    const cost = stream ? 0.1 : admin ? (read ? 0.2 : 2) : read ? 0.1 : 1;
-    const wait = limiter.hit(request.clientKey, cost);
-    if (wait > 0) {
-      reply.header("retry-after", wait);
-      throw new AppError(429, "rate_limited", "Too many requests. Please wait and try again.");
+    const isWrite = request.method !== "GET" && request.method !== "HEAD";
+    const isAdmin = route.startsWith("/api/v1/admin/");
+    const isStream = route === "/api/v1/reactions/stream";
+    if (isWrite || isStream) {
+      const cost = isAdmin ? 2 : isStream ? 0.1 : 1;
+      const wait = limiter.hit(request.clientKey, cost);
+      if (wait > 0) {
+        reply.header("retry-after", wait);
+        throw new AppError(429, "rate_limited", "Too many requests. Please wait and try again.");
+      }
     }
 
     // Cross-site request forgery: another site cannot fake Origin, and cannot add

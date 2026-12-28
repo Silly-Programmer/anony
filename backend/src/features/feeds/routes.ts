@@ -9,7 +9,17 @@ import * as comments from "../comments/index.ts";
 import * as posts from "../posts/index.ts";
 import { likedIds } from "../reactions/index.ts";
 import type { Uploads } from "../uploads/index.ts";
+import { createCache, type Cache } from "../../core/cache.ts";
 import { decodeCursor, encodeCursor } from "./service.ts";
+
+// Shared across requests. One instance only, like the rate limiters.
+const feedCache: Cache<unknown> = createCache(2000);
+
+/** Called after a write that can change a feed: new post, delete, hide, remove. */
+export function invalidateFeeds(): void {
+  feedCache.deletePrefix("feed:");
+  feedCache.deletePrefix("post:");
+}
 
 const query = z.object({
   sort: z.enum(["latest", "popular"]).default("latest"),
@@ -46,21 +56,29 @@ export function feedRoutes(
     const { sort, cursor, rating } = parse(query, request.query);
     checkGate(request, rating);
     const visitor = await identity.identify(request, reply);
+    // Only the first page (no cursor) is cached: later pages are not hot.
+    // The cached value is the finished response body, so a hit does no work at all.
+    const cacheKind = !cursor && sort === "popular" ? "popular" : !cursor ? "latest" : null;
+    const key = cacheKind ? "feed:" + rating + ":" + cacheKind : "";
+    const hit = cacheKind ? feedCache.get(key) : undefined;
+    if (hit) return hit;
     const rows =
       sort === "popular"
         ? await posts.popular(pool, rating, size, deps.posts.popular_window_hours)
-        : // One extra row tells us whether there is a next page.
-          await posts.latest(pool, rating, size + 1, cursor ? decodeCursor(cursor) : undefined);
+        : await posts.latest(pool, rating, size + 1, cursor ? decodeCursor(cursor) : undefined);
     const page = rows.slice(0, size);
     // Your own posts that are still being checked, at the top of the first page.
     const own = visitor && sort === "latest" && !cursor ? await posts.waiting(pool, rating, visitor.id) : [];
     const shown = [...own, ...page];
     const liked = await likedIds(pool, "post", visitor?.id, page.map((row) => row.id));
     const images = await imagesFor(page.map((row) => row.id));
-    return {
+    const body = {
       posts: shown.map((row) => posts.postView(row, visitor, liked, images)),
       next_cursor: rows.length > size ? encodeCursor(page.at(-1)!) : null,
     };
+    // Cache only for an anonymous reader: a signed-in reader has `mine` / `liked`.
+    if (cacheKind && !visitor) feedCache.set(key, body, sort === "popular" ? 60_000 : 8_000);
+    return body;
   });
 
   app.get("/api/v1/posts/:id", async (request, reply) => {
@@ -74,8 +92,15 @@ export function feedRoutes(
       const published = await posts.find(pool, any, id);
       return published?.author_id === visitor.id ? published : posts.findWaiting(pool, any, visitor.id, id);
     };
-    const post = (await posts.find(pool, ratings, id)) ?? (await own());
+    const postKey = "post:" + id;
+    const post =
+      (feedCache.get(postKey) as posts.PostRow | undefined) ??
+      (await posts.find(pool, ratings, id)) ??
+      (await own());
+    // Only a public post is cached; an author's own pending/held copy is not.
+    if (post && post.status === "published" && !feedCache.get(postKey)) feedCache.set(postKey, post, 5_000);
     if (!post) {
+      feedCache.delete(postKey);
       // An existing sensitive post asks for the age check; anything else is simply not there.
       if (deps.nsfwEnabled && !posts.optedIn(request) && (await posts.find(pool, ["nsfw"], id))) checkGate(request, "nsfw");
       throw notFound();

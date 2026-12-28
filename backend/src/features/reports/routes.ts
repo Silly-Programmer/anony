@@ -24,7 +24,8 @@ const decision = z.strictObject({ ...target, action: z.enum(["remove", "dismiss"
 export function reportRoutes(
   app: FastifyInstance,
   deps: { pool: Pool; identity: Identity; settings: ReportsSettings; admin: AdminGuard; preserveDays: number; max_tracked_clients: number;
-    notify?: (event: { type: "post-new" | "post-changed" | "post-removed" | "comment-new"; id: string; postId?: string; nsfw?: boolean }) => void },
+    notify?: (event: { type: "post-new" | "post-changed" | "post-removed" | "comment-new"; id: string; postId?: string; nsfw?: boolean }) => void;
+    invalidate?: () => void },
 ): void {
   const { pool, identity, settings, admin, preserveDays } = deps;
   const limiter = createRateLimiter({ limit: settings.per_hour, window_seconds: 3600, max_keys: deps.max_tracked_clients });
@@ -50,6 +51,7 @@ export function reportRoutes(
       if (reporters < settings.hide_after) return;
       if (input.target_type === "post") {
         await posts.hide(client, input.target_id);
+        deps.invalidate?.();
         deps.notify?.({ type: "post-removed", id: input.target_id });
         return;
       }
@@ -79,6 +81,7 @@ export function reportRoutes(
     await transaction(pool, async (client) => {
       if (removing && input.target_type === "post") {
         await posts.remove(client, input.target_id, preserveDays);
+        deps.invalidate?.();
         deps.notify?.({ type: "post-removed", id: input.target_id });
       }
       if (removing && input.target_type === "comment") {

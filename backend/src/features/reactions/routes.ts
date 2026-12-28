@@ -11,7 +11,7 @@ import * as repository from "./repository.ts";
 
 export function reactionRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; settings: ReactionsSettings; max_tracked_clients: number; nsfwEnabled: boolean; publish: (target: "posts" | "comments", id: string, count: number) => void },
+  deps: { pool: Pool; identity: Identity; settings: ReactionsSettings; max_tracked_clients: number; nsfwEnabled: boolean; publish: (target: "posts" | "comments", id: string, count: number) => void; invalidate?: () => void },
 ): void {
   const { pool, identity, settings, publish } = deps;
   const limiter = createRateLimiter({ limit: settings.per_minute, window_seconds: 60, max_keys: deps.max_tracked_clients });
@@ -44,6 +44,7 @@ export function reactionRoutes(
       return target === "post" ? posts.likeCount(client, id) : comments.likeCount(client, id);
     });
     // Sent only after the change is saved.
+    deps.invalidate?.();
     publish(`${target}s`, id, count);
     return { liked, count };
   }

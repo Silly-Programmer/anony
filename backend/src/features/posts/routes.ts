@@ -25,6 +25,7 @@ export function postRoutes(
     pool: Pool; identity: Identity; settings: PostsSettings; max_tracked_clients: number;
     nsfwEnabled: boolean; uploads?: Uploads; queue?: ImageQueue;
     notify?: (event: { type: "post-new" | "post-changed" | "post-removed" | "comment-new"; id: string; postId?: string; nsfw?: boolean }) => void;
+    invalidate?: () => void;
   },
 ): void {
   const { pool, identity, settings, uploads } = deps;
@@ -69,6 +70,7 @@ export function postRoutes(
     });
     if (mediaIds.length) deps.queue?.wake();
     // Let open feeds show it without polling. Image posts stay hidden until checked.
+    deps.invalidate?.();
     if (!mediaIds.length) deps.notify?.({ type: "post-new", id: row.id, nsfw: row.rating === "nsfw" });
     reply.code(201);
     return postView(row, visitor, new Set());
@@ -79,6 +81,7 @@ export function postRoutes(
     const visitor = await identity.identify(request, reply);
     // Same answer for "not yours" and "not there".
     if (!visitor || !(await repository.softDelete(pool, id, visitor.id))) throw notFound();
+    deps.invalidate?.();
     deps.notify?.({ type: "post-removed", id });
     return { deleted: true };
   });

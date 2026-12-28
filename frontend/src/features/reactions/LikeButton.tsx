@@ -18,25 +18,13 @@ const queue = createLikeQueue({
 });
 if (typeof window !== "undefined") window.addEventListener("pagehide", queue.flushAll);
 
-// One connection shared by all buttons, closed when none are on screen.
-let stream: EventSource | null = null;
-const watchers = new Set<(update: { target: string; id: string; count: number }) => void>();
+// The shared stream lives in api-client/live.ts, so Feed / PostPage / LikeButton
+// all use one connection per tab. Here we only listen for like events.
+import { subscribeLive } from "@/shared/api-client/live";
 function watch(watcher: (update: { target: string; id: string; count: number }) => void) {
-  watchers.add(watcher);
-  if (!stream) {
-    stream = new EventSource("/api/v1/reactions/stream");
-    stream.onmessage = (message) => {
-      const update = JSON.parse(message.data);
-      watchers.forEach((each) => each(update));
-    };
-  }
-  return () => {
-    watchers.delete(watcher);
-    if (watchers.size === 0) {
-      stream?.close();
-      stream = null;
-    }
-  };
+  return subscribeLive((event) => {
+    if ("target" in event) watcher(event);
+  });
 }
 
 export function LikeButton(props: { target: "posts" | "comments"; id: string; liked: boolean; count: number }) {

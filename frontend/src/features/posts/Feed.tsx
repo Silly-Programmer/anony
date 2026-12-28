@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiGet, ApiError, cachedGet } from "@/shared/api-client";
+import { subscribeLive } from "@/shared/api-client/live";
 import { ErrorState, PostSkeletons } from "@/shared/ui/states";
 import { cache } from "./feedCache";
 import { PostComposer } from "./PostComposer";
@@ -273,15 +274,12 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
         seen();
       }
     };
-    const stream = new EventSource("/api/v1/reactions/stream");
-    stream.onmessage = (message) => {
-      let data: { target?: string; type?: string };
-      try { data = JSON.parse(message.data); } catch { return; }
-      // Like events are handled by LikeButton; feed events come through here.
-      if (data.type === "post-new" || data.type === "post-changed" || data.type === "post-removed" || data.type === "comment-new") {
+    // Shared SSE stream: feed and comment events come through here.
+    const unsubscribe = subscribeLive((data) => {
+      if ("type" in data && (data.type === "post-new" || data.type === "post-changed" || data.type === "post-removed" || data.type === "comment-new")) {
         window.dispatchEvent(new CustomEvent("feed-event", { detail: data }));
       }
-    };
+    });
     window.addEventListener("feed-event", onEvent);
     document.addEventListener("visibilitychange", seen);
     window.addEventListener("online", seen);
@@ -291,7 +289,7 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
       document.removeEventListener("visibilitychange", seen);
       window.removeEventListener("online", seen);
       window.removeEventListener("focus", seen);
-      stream.close();
+      unsubscribe();
     };
   }, [sort, pollForNewer]);
 

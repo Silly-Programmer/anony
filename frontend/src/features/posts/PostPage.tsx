@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState , useRef} from "react";
 import { Thread, type Comment } from "@/features/comments/Thread";
 import { Icon } from "@/shared/ui/Icon";
 import { ApiError, apiGet } from "@/shared/api-client";
+import { subscribeLive } from "@/shared/api-client/live";
 import { ErrorState, PostSkeletons } from "@/shared/ui/states";
 import { PostItem } from "./PostItem";
 import type { Post } from "./types";
@@ -107,14 +108,13 @@ export function PostPage() {
   // successful refetch does not tear the connection down and drop events.
   useEffect(() => {
     if (!detail || pending) return;
-    const stream = new EventSource("/api/v1/reactions/stream");
-    stream.onmessage = (message) => {
-      let data: { type?: string; id?: string; postId?: string };
-      try { data = JSON.parse(message.data); } catch { return; }
+    // Shared SSE stream: only events about this post matter here.
+    const unsubscribe = subscribeLive((data) => {
+      if (!("type" in data)) return;
       if (data.type === "comment-new" && data.postId === id) void loadRef.current();
       else if ((data.type === "post-changed" || data.type === "post-removed") && data.id === id) void loadRef.current();
-    };
-    return () => stream.close();
+    });
+    return () => unsubscribe();
   }, [detail?.post.id, pending, id]);
 
   return (
