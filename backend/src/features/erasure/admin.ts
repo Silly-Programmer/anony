@@ -96,8 +96,6 @@ export function eraseRoutes(
         // Reports targeting this post or any of its comments
         const allTargets = [postId, ...commentIdsToErase];
         await client.query("DELETE FROM reports WHERE target_id = ANY($1::uuid[])", [allTargets]);
-        // Manual pauses targeting this post/comment
-        await client.query("DELETE FROM pauses WHERE target_id = ANY($1::uuid[])", [allTargets]);
         // Media rows + moderation records
         if (mediaIds.length) {
           await client.query("DELETE FROM moderation_results WHERE media_id = ANY($1::uuid[])", [mediaIds]);
@@ -109,7 +107,6 @@ export function eraseRoutes(
         await client.query("DELETE FROM posts WHERE id = $1", [postId]);
       } else if (type === "comment" && commentIdsToErase.length) {
         await client.query("DELETE FROM reports WHERE target_id = ANY($1::uuid[])", [commentIdsToErase]);
-        await client.query("DELETE FROM pauses WHERE target_id = ANY($1::uuid[])", [commentIdsToErase]);
       }
 
       return { type, id, postId, comments: commentIdsToErase.length, media: mediaIds.length };
