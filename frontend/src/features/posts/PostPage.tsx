@@ -24,7 +24,6 @@ export function PostPage() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [problem, setProblem] = useState<unknown>(null);
   const [removed, setRemoved] = useState(false);
-  const loadRef = useRef(load);
 
   const load = useCallback(async () => {
     try {
@@ -43,6 +42,7 @@ export function PostPage() {
     }
   }, [id, detail]);
 
+  const loadRef = useRef(load);
   loadRef.current = load;
   useEffect(() => {
     if (!id) return;
