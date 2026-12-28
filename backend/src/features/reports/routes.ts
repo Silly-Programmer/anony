@@ -23,8 +23,7 @@ const decision = z.strictObject({ ...target, action: z.enum(["remove", "dismiss"
 
 export function reportRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; settings: ReportsSettings; admin: AdminGuard; preserveDays: number;
-    strike: (client: PoolClient, v: { visitorId: string; type: "post" | "comment"; targetId: string; reason: string; restorable: boolean }) => Promise<void>; max_tracked_clients: number },
+  deps: { pool: Pool; identity: Identity; settings: ReportsSettings; admin: AdminGuard; preserveDays: number; max_tracked_clients: number },
 ): void {
   const { pool, identity, settings, admin, preserveDays } = deps;
   const limiter = createRateLimiter({ limit: settings.per_hour, window_seconds: 3600, max_keys: deps.max_tracked_clients });
