@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiGet, apiSend, errorText } from "@/shared/api-client";
 import { ConfirmDelete } from "@/shared/ui/ConfirmDelete";
-import { big, Quote, type Content, type TabProps } from "./shared";
+import { Icon } from "@/shared/ui/Icon";
+import { big, card, danger, field, Quote, type Content, type TabProps } from "./shared";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -14,10 +15,9 @@ export function DeleteTab({ act, busy, fail, initial }: TabProps & { initial: st
   const [message, setMessage] = useState("");
   const [asking, setAsking] = useState(false);
 
-  async function find(event: FormEvent) {
-    event.preventDefault();
+  const find = useCallback(async (value: string) => {
     setFound(null);
-    const id = UUID.exec(text)?.[0].toLowerCase();
+    const id = UUID.exec(value)?.[0].toLowerCase();
     if (!id) return setMessage("That doesn’t contain a post or reply ID.");
     setMessage("Looking…");
     try {
@@ -29,8 +29,17 @@ export function DeleteTab({ act, busy, fail, initial }: TabProps & { initial: st
       setMessage(errorText(error));
       fail(error);
     }
-  }
+  }, [fail]);
 
+  // Arriving from a report or the content list: show the item straight away.
+  useEffect(() => {
+    if (initial) void find(initial);
+  }, [initial, find]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void find(text);
+  };
   const what = found?.type === "comment" ? "reply" : "post";
   const erase = (item: Content) =>
     act("Deleted for good", async () => {
@@ -41,25 +50,24 @@ export function DeleteTab({ act, busy, fail, initial }: TabProps & { initial: st
     });
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-bold">Delete forever</h2>
+    <div className={`${card} space-y-4`}>
+      <div className="border-b border-line pb-4">
+        <h2 className="flex items-center gap-2 font-head text-lg font-bold"><span className="text-danger"><Icon name="trash" /></span>Delete forever</h2>
         <p className="text-sm text-muted">Erases the text, replies, likes, reports, strikes and image files. This can’t be undone.</p>
       </div>
-      <form onSubmit={find} className="flex flex-wrap gap-2">
+      <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row">
         <input value={text} onChange={(event) => { setText(event.target.value); setFound(null); setMessage(""); }}
-          aria-label="Post or reply ID or link" placeholder="Paste a post ID, reply ID or post link"
-          className="min-h-11 min-w-0 flex-1 basis-60 rounded-full border border-line bg-surface px-4 text-base" />
-        <button className={`button ${big}`} disabled={!text.trim()}>Find</button>
+          aria-label="Post or reply ID or link" placeholder="Paste an ID or link" className={`${field} font-mono`} />
+        <button className={`button !bg-text !text-bg ${big}`} disabled={!text.trim()}>Find</button>
       </form>
       {message && <p role="status" className="text-muted">{message}</p>}
       {found && (
-        <article className="space-y-3 rounded-2xl border-2 border-danger p-4">
-          <p className="text-sm font-bold text-danger">You are about to erase this {what}</p>
+        <article className="space-y-3 rounded-md border border-line bg-surface p-4">
           <Quote content={found} />
-          <button className={`button !bg-danger !text-bg w-full ${big}`} disabled={busy} onClick={() => setAsking(true)}>
-            Delete this {what} forever
-          </button>
+          <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted">You are about to erase this {what}.</p>
+            <button className={danger} disabled={busy} onClick={() => setAsking(true)}>Delete this {what} forever</button>
+          </div>
         </article>
       )}
       {asking && found && <ConfirmDelete what={what} onClose={() => setAsking(false)} onConfirm={() => void erase(found)} />}

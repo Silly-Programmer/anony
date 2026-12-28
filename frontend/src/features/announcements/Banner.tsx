@@ -7,10 +7,7 @@ import { apiGet } from "@/shared/api-client";
 export function Banner() {
   const [message, setMessage] = useState("");
   useEffect(() => {
-    const load = () => void apiGet<{ message: string }>("/v1/announcement").then((d) => setMessage(d.message), () => {});
-    load();
-    window.addEventListener("announcement", load);
-    return () => window.removeEventListener("announcement", load);
+    void apiGet<{ message: string }>("/v1/announcement").then((d) => setMessage(d.message), () => {});
   }, []);
   if (!message) return null;
   return <p role="status" className="panel mb-3 border-accent text-sm break-words">{message}</p>;
