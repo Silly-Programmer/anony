@@ -93,8 +93,7 @@ export function ReviewDesk() {
   // An alert link opens the item it is about.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("tab") === "appeals") setSection("appeals");
-    setFocus(params.get("id") ?? "");
+      setFocus(params.get("id") ?? "");
   }, []);
 
   useEffect(() => {
