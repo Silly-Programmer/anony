@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { AppError } from "../../core/errors.ts";
-import { notFound, parse } from "../../core/input.ts";
+import { parse } from "../../core/input.ts";
 import { createRateLimiter, enforce } from "../../core/rate_limit.ts";
 import * as repository from "./repository.ts";
 import { base32, matchStep } from "./totp.ts";
@@ -24,7 +24,7 @@ export async function createAdmin(pool: Pool, username: string, password: string
   return { secret: text, uri: `otpauth://totp/Anonymous:${encodeURIComponent(username)}?secret=${text}&issuer=Anonymous` };
 }
 
-/** Returns the admin's name, or answers 404 so the admin area does not announce itself. */
+/** Returns the admin's name, or answers 401 so the screen can ask for a new sign-in. */
 export type AdminGuard = (request: FastifyRequest) => Promise<string>;
 
 export function adminAuth(
@@ -32,7 +32,7 @@ export function adminAuth(
   deps: {
     pool: Pool; settings: z.infer<typeof adminSchema>; secure: boolean; max_tracked_clients: number;
     /** Called before any admin change, so nothing happens without a record. */
-    audit: (admin: string, action: string, details: unknown) => Promise<void>;
+    audit: (request: FastifyRequest, admin: string, action: string, details: unknown) => Promise<void>;
   },
 ): AdminGuard {
   const { pool, settings, secure } = deps;
@@ -58,7 +58,7 @@ export function adminAuth(
     }
     const value = randomBytes(32).toString("base64url");
     await repository.addSession(pool, digest(value), admin.id, settings.session_minutes);
-    await deps.audit(input.username, "sign in", {});
+    await deps.audit(request, input.username, "sign in", {});
     reply.header("set-cookie", cookie(value, settings.session_minutes * 60));
     return { signed_in: true };
   });
@@ -73,9 +73,9 @@ export function adminAuth(
   return async (request) => {
     const value = token(request);
     const admin = value && (await repository.sessionUser(pool, digest(value)));
-    if (!admin) throw notFound();
+    if (!admin) throw new AppError(401, "signed_out", "Your session has ended. Sign in again.");
     if (request.method !== "GET") {
-      await deps.audit(admin, `${request.method} ${request.routeOptions.url}`, { ...(request.params as object), ...(request.body as object) });
+      await deps.audit(request, admin, `${request.method} ${request.routeOptions.url}`, { ...(request.params as object), ...(request.body as object) });
     }
     return admin;
   };

@@ -137,7 +137,9 @@ export function PostPage() {
       {problem !== null && !detail && (
         <>
           <ErrorState error={problem} onRetry={load} />
-          <p className="text-center text-sm"><Link href="/nsfw" className="text-muted underline">A sensitive post opens only after you confirm your age.</Link></p>
+          {problem instanceof ApiError && problem.code === "age_gate" && (
+            <p className="text-center text-sm"><Link href="/nsfw" className="text-muted underline">Go to the 18+ section to confirm your age.</Link></p>
+          )}
         </>
       )}
       {!detail && problem === null && <PostSkeletons count={2} />}

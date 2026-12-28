@@ -17,6 +17,8 @@ import { reactionRoutes, reactionsSchema } from "./features/reactions/index.ts";
 import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
 import { createS3Storage, type ObjectStorage } from "./core/storage.ts";
 import { createEngine, createModeration, moderationRoutes, moderationSchema, type Classifier, type Engine } from "./features/moderation/index.ts";
+import { adminDeskRoutes } from "./features/admin_desk/index.ts";
+import { announcementRoutes } from "./features/announcements/index.ts";
 import { registerAlerts } from "./features/alerts/index.ts";
 import { erasePosts } from "./features/erasure/index.ts";
 import { healthRoutes } from "./features/health/index.ts";
@@ -115,9 +117,11 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
     const admin = adminAuth(app, {
       pool, settings: settings.admin_auth, secure: secrets.security.require_proxy,
       max_tracked_clients: settings.security.max_tracked_clients,
-      audit: (name, action, details) => audit.record(pool, name, action, details),
+      audit: (request, name, action, details) => audit.record(pool, request, name, action, details),
     });
     audit.auditRoutes(app, pool, admin);
+    announcementRoutes(app, pool, admin);
+    adminDeskRoutes(app, pool, admin);
     enforcementRoutes(app, { pool, identity, settings: settings.enforcement, admin });
 
     const { posts, comments, reactions, reports, feeds, moderation: rules } = settings;
@@ -134,7 +138,7 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
       }
       // Without moderation, images stay in quarantine and their posts are never published.
       if (moderation) {
-        moderationRoutes(app, { moderation, admin, onRejected: rejectImagePost(pool, enforcement, preserveDays) });
+        moderationRoutes(app, { moderation, admin, onRejected: rejectImagePost(enforcement, preserveDays) });
         if (classifier) {
           engine = createEngine({
             moderation, files: uploads!, classifier, timeoutSeconds: rules.job_timeout_seconds,

@@ -1,6 +1,5 @@
 // What an admin's decision does to posts and comments.
-import type { Pool, PoolClient } from "pg";
-import { transaction } from "../../core/database.ts";
+import type { PoolClient } from "pg";
 import * as commentStore from "../comments/index.ts";
 import { postStatusFor } from "../moderation/index.ts";
 import * as postStore from "../posts/index.ts";
@@ -20,15 +19,14 @@ export async function restoreContent(client: PoolClient, type: "post" | "comment
   if (postId) await postStore.adjustReplies(client, postId, 1);
 }
 
-/** An admin refused an image: remove the post, and strike its author if asked to. */
-export const rejectImagePost = (pool: Pool, enforcement: Enforcement, preserveDays: number) =>
-  (postId: string, strike: boolean) =>
-    transaction(pool, async (client) => {
-      const post = await postStore.forModeration(client, postId);
-      await postStore.remove(client, postId, preserveDays);
-      if (strike && post?.author_id) {
-        await enforcement.strike(client, {
-          visitorId: post.author_id, type: "post", targetId: postId, reason: "An image that is not allowed", restorable: false,
-        });
-      }
-    });
+/** An admin refused an image: remove the post, and strike its author if asked to. Runs in the image decision's transaction. */
+export const rejectImagePost = (enforcement: Enforcement, preserveDays: number) =>
+  async (client: PoolClient, postId: string, strike: boolean): Promise<void> => {
+    const post = await postStore.forModeration(client, postId);
+    await postStore.remove(client, postId, preserveDays);
+    if (strike && post?.author_id) {
+      await enforcement.strike(client, {
+        visitorId: post.author_id, type: "post", targetId: postId, reason: "An image that is not allowed", restorable: false,
+      });
+    }
+  };

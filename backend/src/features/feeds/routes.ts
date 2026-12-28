@@ -75,7 +75,11 @@ export function feedRoutes(
       return published?.author_id === visitor.id ? published : posts.findWaiting(pool, any, visitor.id, id);
     };
     const post = (await posts.find(pool, ratings, id)) ?? (await own());
-    if (!post) throw notFound();
+    if (!post) {
+      // An existing sensitive post asks for the age check; anything else is simply not there.
+      if (deps.nsfwEnabled && !posts.optedIn(request) && (await posts.find(pool, ["nsfw"], id))) checkGate(request, "nsfw");
+      throw notFound();
+    }
     const published = post.status === "published";
     const thread = published && deps.comments.enabled ? await comments.thread(pool, id) : [];
     const liked = await likedIds(pool, "post", visitor?.id, [id]);

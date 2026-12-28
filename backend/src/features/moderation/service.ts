@@ -97,6 +97,12 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
       }
     },
 
+    /** A post's images for an admin, including ones the public cannot see. */
+    async imagesFor(postId: string) {
+      // Width is only set once a checked copy exists.
+      return (await media.storedFor(pool, postId)).map((row) => ({ ...uploads.view(row), viewable: row.width !== null }));
+    },
+
     async reviewQueue() {
       const held = await media.held(pool);
       const scores = await repository.latestScores(pool, held.map((row) => row.id));
@@ -117,7 +123,7 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
     async decide(
       mediaId: string,
       approve: boolean,
-      onRejected: (postId: string, strike: boolean) => Promise<void>,
+      onRejected: (client: PoolClient, postId: string, strike: boolean) => Promise<void>,
       strike: boolean,
     ): Promise<string | null> {
       const postId = await transaction(pool, async (client) => {
@@ -127,11 +133,10 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
           throw new AppError(409, "not_checked", "This image was never processed, so it can only be rejected.");
         }
         await apply(client, mediaId, approve ? "approved" : "rejected");
+        if (!approve && image.post_id) await onRejected(client, image.post_id, strike);
         return image.post_id;
       });
       if (!approve) {
-        // Runs before file cleanup, so the preservation period protects the files.
-        if (postId) await onRejected(postId, strike);
         await uploads.cleanUp();
       }
       return postId;

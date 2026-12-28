@@ -71,8 +71,8 @@ export async function names(client: PoolClient, postId: string): Promise<Array<{
 export async function forModeration(
   db: Pool | PoolClient,
   id: string,
-): Promise<{ body: string; status: string; post_id: string; author_id: string | null } | null> {
-  const result = await db.query("SELECT body, status, post_id, author_id FROM comments WHERE id = $1", [id]);
+): Promise<{ body: string; status: string; post_id: string; parent_id: string | null; author_id: string | null; deleted_at: Date | null; created_at: Date } | null> {
+  const result = await db.query("SELECT body, status, post_id, parent_id, author_id, deleted_at, created_at FROM comments WHERE id = $1", [id]);
   return result.rows[0] ?? null;
 }
 
@@ -121,4 +121,21 @@ export async function under(client: PoolClient, postIds: string[]): Promise<Arra
 export async function likeCount(client: PoolClient, id: string): Promise<number> {
   const result = await client.query("SELECT like_count FROM comments WHERE id = $1", [id]);
   return result.rows[0]?.like_count ?? 0;
+}
+
+export async function keep(client: PoolClient, id: string, days: number): Promise<void> {
+  await client.query("UPDATE comments SET preserve_until = now() + make_interval(days => $2) WHERE id = $1", [id, days]);
+}
+
+export async function recentIds(pool: Pool, limit: number): Promise<string[]> {
+  return (await pool.query("SELECT id FROM comments ORDER BY created_at DESC LIMIT $1", [limit])).rows.map((row) => row.id);
+}
+
+/** Content being held for legal reasons, newest decision first. */
+export async function preserved(pool: Pool, limit: number): Promise<Array<{ id: string; keep_until: Date }>> {
+  const result = await pool.query(
+    "SELECT id, preserve_until AS keep_until FROM comments WHERE preserve_until > now() ORDER BY preserve_until DESC LIMIT $1",
+    [limit],
+  );
+  return result.rows;
 }

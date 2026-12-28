@@ -118,8 +118,8 @@ export async function count(
 export async function forModeration(
   db: Pool | PoolClient,
   id: string,
-): Promise<{ body: string; status: Status; rating: Rating; author_id: string | null } | null> {
-  const result = await db.query("SELECT body, status, rating, author_id FROM posts WHERE id = $1", [id]);
+): Promise<{ body: string; status: Status; rating: Rating; author_id: string | null; deleted_at: Date | null; created_at: Date } | null> {
+  const result = await db.query("SELECT body, status, rating, author_id, deleted_at, created_at FROM posts WHERE id = $1", [id]);
   return result.rows[0] ?? null;
 }
 
@@ -178,4 +178,26 @@ export async function unhide(client: PoolClient, id: string, status: Status): Pr
 export async function likeCount(client: PoolClient, id: string): Promise<number> {
   const result = await client.query("SELECT like_count FROM posts WHERE id = $1", [id]);
   return result.rows[0]?.like_count ?? 0;
+}
+
+/** Keeps a post its author deleted, restricted, because someone reported it. */
+export async function keep(client: PoolClient, id: string, days: number): Promise<void> {
+  await client.query("UPDATE posts SET preserve_until = now() + make_interval(days => $2) WHERE id = $1", [id, days]);
+}
+
+export async function countRecent(pool: Pool): Promise<number> {
+  return (await pool.query("SELECT count(*)::int AS n FROM posts WHERE created_at > now() - interval '24 hours'")).rows[0].n;
+}
+
+export async function recentIds(pool: Pool, limit: number): Promise<string[]> {
+  return (await pool.query("SELECT id FROM posts ORDER BY created_at DESC LIMIT $1", [limit])).rows.map((row) => row.id);
+}
+
+/** Content being held for legal reasons, newest decision first. */
+export async function preserved(pool: Pool, limit: number): Promise<Array<{ id: string; keep_until: Date }>> {
+  const result = await pool.query(
+    "SELECT id, preserve_until AS keep_until FROM posts WHERE preserve_until > now() ORDER BY preserve_until DESC LIMIT $1",
+    [limit],
+  );
+  return result.rows;
 }

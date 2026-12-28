@@ -1,94 +1,143 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiGet, apiSend, ApiError, errorText } from "@/shared/api-client";
+import { notify } from "@/shared/ui/toast";
+import { AppealsTab } from "./AppealsTab";
+import { ContentTab } from "./ContentTab";
+import { HistoryTab } from "./HistoryTab";
+import { ImagesTab } from "./ImagesTab";
+import { KeptTab } from "./KeptTab";
+import { NoticeTab } from "./NoticeTab";
+import { ReportsTab } from "./ReportsTab";
+import { big, type Act } from "./shared";
 
-interface HeldImage {
-  id: string;
-  url: string;
-  viewable: boolean;
-  score: number | null;
-  post: { id: string; body: string; rating: string } | null;
+interface Overview {
+  open_reports: number;
+  open_appeals: number;
+  held_images: number;
+  posts_today: number;
+  active_pauses: number;
 }
-interface Report {
-  target_type: "post" | "comment";
-  target_id: string;
-  categories: string[];
-  urgent: boolean;
-  reports: number;
-  content: { body: string } | null;
-}
+
+const TABS = ["Reports", "Images", "Appeals", "Content", "Kept", "History", "Notice"] as const;
+type Tab = (typeof TABS)[number];
 
 /** For admins. Sign-in lasts as long as the server-side session. */
-interface Violation {
-  id: string;
-  reason: string;
-  created_at: string;
-  appeal: string | null;
-  appeal_text: string | null;
-}
-interface Entry {
-  admin: string;
-  action: string;
-  created_at: string;
-}
-
 export function ReviewDesk() {
+  // null while we do not yet know.
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [overview, setOverview] = useState<Overview | null>(null);
   const [login, setLogin] = useState({ username: "", password: "", code: "" });
-  const [images, setImages] = useState<HeldImage[] | null>(null);
-  const [reports, setReports] = useState<Report[]>([]);
-  const [violations, setViolations] = useState<Violation[]>([]);
-  const [log, setLog] = useState<Entry[]>([]);
+  const [tab, setTab] = useState<Tab>("Reports");
+  const [focus, setFocus] = useState("");
+  const [search, setSearch] = useState("");
+  const [tick, setTick] = useState(0);
   const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const working = useRef(false);
+  const wasIn = useRef(false);
 
-  const load = useCallback(async () => {
-    try {
-      setReports((await apiGet<{ reports: Report[] }>("/v1/admin/reports")).reports);
-      // Absent while uploads are switched off.
-      const queue = await apiGet<{ media: HeldImage[] }>("/v1/admin/media").catch(() => ({ media: [] }));
-      setViolations((await apiGet<{ violations: Violation[] }>("/v1/admin/violations")).violations);
-      setLog((await apiGet<{ entries: Entry[] }>("/v1/admin/audit")).entries);
-      setImages(queue.media);
-      setProblem("");
-    } catch (error) {
-      setImages(null);
-      // Not signed in looks like "not found".
-      setProblem(error instanceof ApiError && error.status === 404 ? "" : errorText(error));
-    }
+  const fail = useCallback((error: unknown) => {
+    // Only a refused session shows the sign-in form. Other errors keep the screen.
+    if (error instanceof ApiError && error.status === 401) {
+      setSignedIn(false);
+      setProblem(wasIn.current ? error.message : "");
+    } else setProblem(errorText(error));
   }, []);
-  useEffect(() => void load(), [load]);
+
+  const loadOverview = useCallback(
+    () =>
+      apiGet<Overview>("/v1/admin/overview").then((data) => {
+        wasIn.current = true;
+        setOverview(data);
+        setSignedIn(true);
+        return data;
+      }),
+    [],
+  );
+
+  // An alert link opens the item it is about.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "appeals") setTab("Appeals");
+    setFocus(params.get("id") ?? "");
+  }, []);
+
+  useEffect(() => {
+    loadOverview().then(() => setProblem(""), fail);
+  }, [tick, loadOverview, fail]);
+
+  // Look for new reports every 30 seconds while the page is in front.
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible" && !working.current) setTick((n) => n + 1);
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [signedIn]);
+
+  const act: Act = async (done, change, confirm) => {
+    if (working.current || (confirm && !window.confirm(confirm))) return;
+    working.current = true;
+    setBusy(true);
+    try {
+      await change();
+      setProblem("");
+      notify(done);
+    } catch (error) {
+      notify(errorText(error), "error");
+      fail(error);
+    }
+    working.current = false;
+    setBusy(false);
+    setTick((n) => n + 1);
+  };
 
   async function signIn(event: FormEvent) {
     event.preventDefault();
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
     try {
       await apiSend("POST", "/v1/admin/session", { ...login, code: login.code.replace(/\s/g, "") });
       setLogin({ username: "", password: "", code: "" });
-      await load();
+      setProblem("");
+      setTick((n) => n + 1);
     } catch (error) {
       setProblem(errorText(error));
     }
-  }
-
-  async function act(path: string, body: object) {
-    try {
-      await apiSend("POST", path, body);
-      await load();
-    } catch (error) {
-      setProblem(errorText(error));
-    }
+    working.current = false;
+    setBusy(false);
   }
 
   async function signOut() {
     await apiSend("DELETE", "/v1/admin/session").catch(() => {});
-    setImages(null);
+    wasIn.current = false;
+    setSignedIn(false);
+    setProblem("");
   }
 
-  const field = "min-w-0 rounded-full border border-line bg-surface px-4 py-2 text-base";
+  const field = "min-h-11 min-w-0 rounded-full border border-line bg-surface px-4 text-base";
+  const count: Partial<Record<Tab, number>> = overview
+    ? { Reports: overview.open_reports, Images: overview.held_images, Appeals: overview.open_appeals }
+    : {};
+  const shared = { act, busy, tick, fail };
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Review</h1>
-      {!images ? (
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">Review</h1>
+        {signedIn && (
+          <div className="flex gap-2">
+            <button className={`button-quiet ${big}`} onClick={() => setTick((n) => n + 1)}>Refresh</button>
+            <button className={`button-quiet ${big}`} onClick={signOut}>Sign out</button>
+          </div>
+        )}
+      </div>
+      {problem && <p role="alert" className="text-danger">{problem}</p>}
+      {signedIn === null && !problem && <p role="status" className="text-muted">Loading…</p>}
+      {signedIn === false && (
         <form className="grid max-w-sm gap-2" onSubmit={signIn}>
           {(["username", "password", "code"] as const).map((name) => (
             <input key={name} required className={field} type={name === "password" ? "password" : "text"}
@@ -97,72 +146,43 @@ export function ReviewDesk() {
               aria-label={name} placeholder={name === "code" ? "6-digit code" : name[0]!.toUpperCase() + name.slice(1)}
               value={login[name]} onChange={(e) => setLogin({ ...login, [name]: e.target.value })} />
           ))}
-          <button className="button">Sign in</button>
+          <button className={`button ${big}`} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         </form>
-      ) : (
-        <button className="button-quiet" onClick={signOut}>Sign out</button>
       )}
-      {problem && <p role="alert" className="text-danger">{problem}</p>}
-      {images && (
+      {signedIn && overview && (
         <>
-          <h2 className="font-head font-bold">Images waiting ({images.length})</h2>
-          {images.map((image) => (
-            <article key={image.id} className="panel space-y-2">
-              {image.viewable ? <Blurred url={image.url} /> : <p className="text-muted">This image could not be processed.</p>}
-              <p className="text-sm text-muted">
-                {image.post?.rating === "nsfw" ? "Sensitive section" : "General"} · score {image.score === null ? "none" : image.score.toFixed(3)}
-              </p>
-              {image.post?.body && <p className="whitespace-pre-wrap break-words">{image.post.body}</p>}
-              <div className="flex flex-wrap gap-2">
-                <button className="button" disabled={!image.viewable} onClick={() => act(`/v1/admin/media/${image.id}`, { action: "approve" })}>Approve</button>
-                <button className="button-quiet text-danger" onClick={() => act(`/v1/admin/media/${image.id}`, { action: "reject" })}>Reject post</button>
-                <button className="button-quiet text-danger" onClick={() => act(`/v1/admin/media/${image.id}`, { action: "strike" })}>Reject and strike</button>
+          <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-5">
+            {([["Open reports", overview.open_reports], ["Appeals", overview.open_appeals], ["Images held", overview.held_images],
+              ["Posts, 24 h", overview.posts_today], ["Paused now", overview.active_pauses]] as const).map(([name, value]) => (
+              <div key={name} className="rounded-xl border border-line bg-surface p-2">
+                <dd className="text-xl font-bold">{value}</dd>
+                <dt className="text-xs text-muted">{name}</dt>
               </div>
-            </article>
-          ))}
-          <h2 className="font-head font-bold">Reports ({reports.length})</h2>
-          {reports.map((report) => {
-            const target = { target_type: report.target_type, target_id: report.target_id };
-            return (
-              <article key={report.target_id} className="panel space-y-2">
-                <p className={`text-sm ${report.urgent ? "font-bold text-danger" : "text-muted"}`}>
-                  {report.urgent && "Urgent · "}{report.categories.join(", ")} · {report.reports} {report.reports === 1 ? "report" : "reports"}
-                </p>
-                <p className="whitespace-pre-wrap break-words">{report.content?.body || "(no text)"}</p>
-                <div className="flex flex-wrap gap-2">
-                  <button className="button" onClick={() => act("/v1/admin/decisions", { ...target, action: "remove" })}>Remove</button>
-                  <button className="button-quiet text-danger" onClick={() => act("/v1/admin/decisions", { ...target, action: "strike" })}>Remove and strike</button>
-                  <button className="button-quiet" onClick={() => act("/v1/admin/decisions", { ...target, action: "dismiss" })}>Dismiss</button>
-                </div>
-              </article>
-            );
-          })}
-          <h2 className="font-head font-bold">Strikes and appeals ({violations.length})</h2>
-          {violations.map((v) => (
-            <article key={v.id} className="panel space-y-2 text-sm">
-              <p>{v.reason} · {new Date(v.created_at).toLocaleDateString()}{v.appeal && ` · appeal ${v.appeal}`}</p>
-              {v.appeal_text && <p className="whitespace-pre-wrap break-words">{v.appeal_text}</p>}
-              <div className="flex flex-wrap gap-2">
-                <button className="button-quiet" onClick={() => act(`/v1/admin/violations/${v.id}`, { accept: true })}>Lift strike</button>
-                {v.appeal === "open" && <button className="button-quiet" onClick={() => act(`/v1/admin/violations/${v.id}`, { accept: false })}>Decline appeal</button>}
-              </div>
-            </article>
-          ))}
-          <h2 className="font-head font-bold">Audit log</h2>
-          <ul className="panel space-y-1 font-mono text-xs">
-            {log.map((entry, i) => <li key={i} className="break-words">{new Date(entry.created_at).toLocaleString()} · {entry.admin} · {entry.action}</li>)}
-          </ul>
+            ))}
+          </dl>
+          <div className="grid grid-cols-3 gap-1 sm:flex">
+            {TABS.map((name) => (
+              <button key={name} aria-pressed={tab === name} onClick={() => { setTab(name); setSearch(""); }}
+                className={`button-quiet ${big} aria-pressed:border-accent aria-pressed:font-bold`}>
+                {name}{count[name] ? ` (${count[name]})` : ""}
+              </button>
+            ))}
+          </div>
+          {busy && <p role="status" className="text-sm text-muted">Working…</p>}
+          {tab === "Reports" && (
+            <>
+              {focus && <button className="button-quiet" onClick={() => { setSearch(focus); setTab("Content"); }}>Find the linked item</button>}
+              <ReportsTab {...shared} focus={focus} />
+            </>
+          )}
+          {tab === "Images" && <ImagesTab {...shared} />}
+          {tab === "Appeals" && <AppealsTab {...shared} />}
+          {tab === "Content" && <ContentTab {...shared} initial={search} />}
+          {tab === "Kept" && <KeptTab {...shared} />}
+          {tab === "History" && <HistoryTab {...shared} />}
+          {tab === "Notice" && <NoticeTab {...shared} />}
         </>
       )}
     </div>
-  );
-}
-
-function Blurred({ url }: { url: string }) {
-  const [shown, setShown] = useState(false);
-  return (
-    <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? "Blur image" : "Show image"} className="block cursor-pointer overflow-hidden rounded-md">
-      <img src={url} alt="Waiting for review" referrerPolicy="no-referrer" className={`max-h-96 ${shown ? "" : "blur-2xl"}`} />
-    </button>
   );
 }

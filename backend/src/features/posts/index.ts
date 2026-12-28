@@ -11,3 +11,5 @@ export { postView } from "./service.ts";
 export { erasable, erase, restore } from "./repository.ts";
 export { adjustReplies, hide, unhide } from "./repository.ts";
 export { likeCount } from "./repository.ts";
+export { countRecent, keep, recentIds } from "./repository.ts";
+export { preserved } from "./repository.ts";

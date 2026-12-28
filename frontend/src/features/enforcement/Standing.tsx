@@ -27,7 +27,7 @@ export function Standing() {
   }, [load]);
 
   const strikes = data?.strikes.filter((s) => !s.reversed) ?? [];
-  if (!strikes.length) return null;
+  if (!strikes.length && !data?.paused_until) return null;
 
   async function send(event: FormEvent) {
     event.preventDefault();

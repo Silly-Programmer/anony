@@ -9,6 +9,7 @@ import type { Identity } from "../anonymous_identity/index.ts";
 import * as comments from "../comments/index.ts";
 import { postStatusFor } from "../moderation/index.ts";
 import * as posts from "../posts/index.ts";
+import { describe } from "../review_context/index.ts";
 import * as media from "../uploads/index.ts";
 import type { ReportsSettings } from "./config.ts";
 import * as repository from "./repository.ts";
@@ -54,14 +55,11 @@ export function reportRoutes(
 
   app.get("/api/v1/admin/reports", async (request) => {
     await admin(request);
-    const items = await repository.queue(pool);
+    const { limit } = parse(z.object({ limit: z.coerce.number().int().min(1).max(1000).default(50) }), request.query);
+    const items = await repository.queue(pool, limit);
     return {
-      reports: await Promise.all(
-        items.map(async (item) => {
-          const content = await load(item.target_type, item.target_id);
-          return { ...item, content: content && { body: content.body, status: content.status } };
-        }),
-      ),
+      total: await repository.countOpen(pool),
+      reports: await Promise.all(items.map(async (item) => ({ ...item, content: await describe(pool, item.target_type, item.target_id) }))),
     };
   });
 
@@ -89,6 +87,11 @@ export function reportRoutes(
           visitorId: content.author_id, type: input.target_type, targetId: input.target_id,
           reason: "Reported content that broke the rules", restorable: true,
         });
+      }
+      // The author may have deleted it meanwhile. A decision must not let the evidence vanish.
+      if (content.deleted_at) {
+        if (input.target_type === "post") await posts.keep(client, input.target_id, preserveDays);
+        else await comments.keep(client, input.target_id, preserveDays);
       }
       await repository.close(client, input, removing ? "removed" : "dismissed");
     });

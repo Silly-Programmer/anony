@@ -32,16 +32,23 @@ Publishing while paused returns 403 with code `paused`.
 
 ## Admin
 
-All except sign-in need the session cookie, and answer 404 without it.
+All except sign-in need the session cookie, and answer 401 `signed_out` without it.
 
 | Method and path | Body |
 |---|---|
 | `POST /v1/admin/session` | `{username, password, code}` |
 | `DELETE /v1/admin/session` | |
-| `GET /v1/admin/reports` | |
+| `GET /v1/admin/reports?limit=` | returns `total` too |
 | `POST /v1/admin/decisions` | `{target_type, target_id, action}`: `remove`, `strike` or `dismiss` |
 | `GET /v1/admin/media` | held images |
+| `GET /v1/admin/posts/:id/images` | a post's images, only when uploads are on |
 | `POST /v1/admin/media/:id` | `{action}`: `approve`, `reject` or `strike` |
 | `GET /v1/admin/violations` | strikes and appeals |
 | `POST /v1/admin/violations/:id` | `{accept}`: `true` lifts the strike |
-| `GET /v1/admin/audit` | last 50 actions |
+| `GET /v1/admin/audit?limit=` | history with outcomes |
+| `GET /v1/admin/overview` | totals |
+| `GET /v1/admin/content?q=` | newest content, or search by id or link |
+| `GET`, `POST /v1/admin/pauses` | `{target_type, target_id, hours}` |
+| `POST /v1/admin/pauses/:id/lift` | |
+| `GET /v1/admin/kept?view=preserved\|dismissed&limit=` | held or dismissed content |
+| `PUT /v1/admin/announcement` | `{message}`; empty removes it. Public read: `GET /v1/announcement` |

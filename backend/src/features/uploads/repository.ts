@@ -64,7 +64,7 @@ export async function held(pool: Pool): Promise<MediaRow[]> {
 
 /**
  * Images whose files are no longer needed. Reads posts, reports and moderation_jobs, but changes none.
- * Kept: anything escalated, anything under an urgent report (evidence), and images still being checked.
+ * Kept: anything escalated, anything under an open report (evidence), and images still being checked.
  */
 export async function removable(pool: Pool, limit: number): Promise<string[]> {
   const result = await pool.query<{ id: string }>(
@@ -75,7 +75,7 @@ export async function removable(pool: Pool, limit: number): Promise<string[]> {
         AND (p.preserve_until IS NULL OR p.preserve_until < now())
         AND NOT EXISTS (SELECT 1 FROM moderation_jobs j WHERE j.media_id = m.id AND j.finished_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM reports r
-                         WHERE r.urgent AND r.state = 'open'
+                         WHERE r.state = 'open'
                            AND (r.target_id = m.post_id OR r.target_id IN (SELECT id FROM comments c WHERE c.post_id = m.post_id)))
       ORDER BY m.created_at LIMIT $1`,
     [limit],
@@ -96,4 +96,13 @@ export async function postsWithFiles(client: PoolClient, postIds: string[]): Pro
 /** Rows only: the files must already be gone. Also clears rows whose post was deleted by hand. */
 export async function eraseRows(client: PoolClient, postIds: string[]): Promise<void> {
   await client.query("DELETE FROM media WHERE post_id = ANY($1::uuid[]) OR (post_id IS NULL AND files_deleted_at IS NOT NULL)", [postIds]);
+}
+
+export async function heldCount(pool: Pool): Promise<number> {
+  return (await pool.query("SELECT count(*)::int AS n FROM media WHERE status = 'held' AND files_deleted_at IS NULL")).rows[0].n;
+}
+
+/** Every stored image of a post, whatever its status. For admins. */
+export async function storedFor(pool: Pool, postId: string): Promise<MediaRow[]> {
+  return (await pool.query<MediaRow>("SELECT * FROM media WHERE post_id = $1 AND files_deleted_at IS NULL ORDER BY created_at, id", [postId])).rows;
 }

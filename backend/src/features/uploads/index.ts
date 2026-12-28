@@ -4,3 +4,5 @@ export { find, held, setResult, statusesFor, type MediaRow, type MediaStatus } f
 export { uploadRoutes } from "./routes.ts";
 export { createUploads, type ImageView, type Uploads } from "./service.ts";
 export { eraseRows, postsWithFiles } from "./repository.ts";
+export { heldCount } from "./repository.ts";
+export { storedFor } from "./repository.ts";

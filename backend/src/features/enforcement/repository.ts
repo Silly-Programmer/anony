@@ -79,3 +79,17 @@ export async function close(client: PoolClient, id: string, accept: boolean): Pr
   );
   return result.rows[0] ?? null;
 }
+
+export async function openAppeals(pool: Pool): Promise<number> {
+  return (await pool.query("SELECT count(*)::int AS n FROM violations WHERE appeal_state = 'open' AND reversed_at IS NULL")).rows[0].n;
+}
+
+/** Visitors paused right now, by a strike or by hand. */
+export async function activePauses(pool: Pool): Promise<number> {
+  const result = await pool.query(
+    `SELECT count(*)::int AS n FROM (
+       SELECT visitor_id FROM violations WHERE reversed_at IS NULL AND paused_until > now()
+       UNION SELECT visitor_id FROM pauses WHERE lifted_at IS NULL AND until > now()) AS paused`,
+  );
+  return result.rows[0].n;
+}

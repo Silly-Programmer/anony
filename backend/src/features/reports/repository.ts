@@ -32,13 +32,20 @@ export async function wasDismissed(db: PoolClient, target: Target): Promise<bool
   return result.rows.length > 0;
 }
 
-export async function queue(pool: Pool): Promise<Array<Target & { categories: string[]; urgent: boolean; reports: number }>> {
-  const result = await pool.query(
-    `SELECT target_type, target_id, array_agg(DISTINCT category) AS categories, bool_or(urgent) AS urgent, count(*)::int AS reports
+export async function queue(pool: Pool, limit: number) {
+  const result = await pool.query<Target & { categories: string[]; urgent: boolean; reports: number; first_at: Date }>(
+    `SELECT target_type, target_id, array_agg(DISTINCT category) AS categories, bool_or(urgent) AS urgent,
+            count(*)::int AS reports, min(created_at) AS first_at
        FROM reports WHERE state = 'open' GROUP BY target_type, target_id
-      ORDER BY bool_or(urgent) DESC, min(created_at) LIMIT 50`,
+      ORDER BY bool_or(urgent) DESC, min(created_at) LIMIT $1`,
+    [limit],
   );
   return result.rows;
+}
+
+export async function countOpen(pool: Pool): Promise<number> {
+  const result = await pool.query("SELECT count(DISTINCT (target_type, target_id))::int AS n FROM reports WHERE state = 'open'");
+  return result.rows[0].n;
 }
 
 export async function close(client: PoolClient, target: Target, state: "removed" | "dismissed"): Promise<void> {
@@ -49,19 +56,28 @@ export async function close(client: PoolClient, target: Target, state: "removed"
   ]);
 }
 
-/** Target ids among these that have an open urgent report, or one that led to removal. */
-export async function flags(client: PoolClient, ids: string[]): Promise<{ urgent: Set<string>; removed: Set<string> }> {
-  const { rows } = await client.query<{ target_id: string; urgent: boolean; removed: boolean }>(
-    `SELECT target_id, bool_or(urgent AND state = 'open') AS urgent, bool_or(state = 'removed') AS removed
+/** Target ids that must be kept (an open report), and those a report led to removing. */
+export async function flags(client: PoolClient, ids: string[]): Promise<{ open: Set<string>; removed: Set<string> }> {
+  const { rows } = await client.query<{ target_id: string; open: boolean; removed: boolean }>(
+    `SELECT target_id, bool_or(state = 'open') AS open, bool_or(state = 'removed') AS removed
        FROM reports WHERE target_id = ANY($1::uuid[]) GROUP BY target_id`,
     [ids],
   );
   return {
-    urgent: new Set(rows.filter((row) => row.urgent).map((row) => row.target_id)),
+    open: new Set(rows.filter((row) => row.open).map((row) => row.target_id)),
     removed: new Set(rows.filter((row) => row.removed).map((row) => row.target_id)),
   };
 }
 
 export async function erase(client: PoolClient, targetIds: string[]): Promise<void> {
   await client.query("DELETE FROM reports WHERE target_id = ANY($1::uuid[])", [targetIds]);
+}
+
+export async function dismissed(pool: Pool, limit: number): Promise<Array<Target & { categories: string[] }>> {
+  const result = await pool.query(
+    `SELECT target_type, target_id, array_agg(DISTINCT category) AS categories
+       FROM reports WHERE state = 'dismissed' GROUP BY target_type, target_id ORDER BY max(created_at) DESC LIMIT $1`,
+    [limit],
+  );
+  return result.rows;
 }

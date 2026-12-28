@@ -6,6 +6,7 @@ import { Sidebar } from "@/features/navigation/Sidebar";
 import { Standing } from "@/features/enforcement/Standing";
 import { WriteDialog } from "@/features/posts/WriteDialog";
 import { WakingNotice } from "@/shared/ui/WakingNotice";
+import { Banner } from "@/features/announcements/Banner";
 import { OfflineBanner } from "@/shared/ui/OfflineBanner";
 import { Toaster } from "@/shared/ui/toast";
 import { themeCss, themeScript } from "@/theme/css";
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <Sidebar />
           <main className="min-h-screen w-full min-w-0 flex-1 border-line px-(--gutter) pt-5 pb-28 lg:border-r md:pb-10">
             <OfflineBanner />
+            <Banner />
             <WakingNotice />
             <Standing />
             {children}
