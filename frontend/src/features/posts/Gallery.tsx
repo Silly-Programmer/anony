@@ -10,15 +10,16 @@ export function Gallery({ images, sensitive }: { images: PostImage[]; sensitive:
   const [open, setOpen] = useState<number | null>(null);
   const [revealed, setRevealed] = useState<string[]>([]);
   if (!images.length) return null;
+  // On a sensitive post the one cover already hides everything, so there is no second spoiler tap.
+  const covered = (image: PostImage) => !sensitive && image.spoiler && !revealed.includes(image.id);
   // Spoilers that are still covered are left out of the viewer.
-  const viewable = images.filter((image) => !image.spoiler || revealed.includes(image.id));
+  const viewable = images.filter((image) => !covered(image));
 
   return (
     <div className="relative mt-3">
       <div className={`grid gap-1 overflow-hidden rounded-xl border border-line ${images.length > 1 ? "grid-cols-2" : ""}`}>
         {images.map((image, index) => {
-          // A spoiler takes its own tap, even after the post's sensitive cover is lifted.
-          const spoiler = image.spoiler && !revealed.includes(image.id);
+          const spoiler = covered(image);
           return (
             <button key={image.id} type="button" disabled={!shown} aria-label={spoiler ? `Show spoiler image ${index + 1}` : `Open image ${index + 1}`}
               onClick={() => {
