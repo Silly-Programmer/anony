@@ -55,6 +55,7 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
         setNext(page.next_cursor);
       } catch (error) {
         setProblem(error);
+        setIncoming([]);
       }
       setLoading(false);
     },
@@ -63,7 +64,7 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
 
   // Pull the top of the feed: collect unseen posts, and drop posts that are gone.
   const pollForNewer = useCallback(async () => {
-    if (sort !== "latest") return false;
+    if (sort !== "latest" || problem !== null) return false;
     try {
       const page = await apiGet<Page>(`/v1/posts?sort=latest&rating=${rating}`);
       const returned = new Set(page.posts.map((p) => p.id));
@@ -279,7 +280,7 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
           ))}
         </div>
       </header>
-      {incoming.length > 0 && (
+      {incoming.length > 0 && problem === null && (
         <button type="button" onClick={showIncoming} className="button sticky top-2 z-20 mx-auto mb-3 flex w-max items-center gap-2 shadow-lg" aria-live="polite">
           {incoming.length === 1 ? "1 new post" : `${incoming.length} new posts`}
         </button>
