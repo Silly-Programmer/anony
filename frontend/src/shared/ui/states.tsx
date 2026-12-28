@@ -19,15 +19,7 @@ export function PostSkeletons({ count = 3 }: { count?: number }) {
   );
 }
 
-function title(error: unknown) {
-  if (!(error instanceof ApiError)) return "Something went wrong";
-  if (error.code === "offline") return "You are offline";
-  if (error.code === "unreachable" || error.code === "timeout") return "Can’t reach the server";
-  if (error.status === 404) return "This isn’t here";
-  if (error.status === 429) return "Slow down a little";
-  if (error.status === 403) return "Not allowed";
-  return "Something went wrong";
-}
+const title = (error: unknown) => (error instanceof ApiError ? error.title : "Something went wrong");
 
 /** Counts down from the server's retry-after value, in whole seconds. */
 function useRateCountdown(error: unknown, onRetry?: () => void): { seconds: number; retry: () => void } {
@@ -57,6 +49,9 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   const rateLimited = error instanceof ApiError && error.status === 429;
   const { seconds, retry } = useRateCountdown(error, onRetry);
   const waiting = rateLimited && seconds > 0;
+
+  // This already explains the problem in the page, so the banner above does not repeat it.
+  useEffect(() => void window.dispatchEvent(new CustomEvent("server-problem", { detail: null })), [error]);
 
   const message = gone
     ? "It may have been deleted or removed."

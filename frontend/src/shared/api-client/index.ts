@@ -4,6 +4,8 @@ export class ApiError extends Error {
   code: string;
   /** Seconds to wait before retrying, when the server sent retry-after (429). */
   retryAfter: number;
+  /** Short heading in everyday words. */
+  title = "Something went wrong";
 
   constructor(status: number, code: string, message: string, retryAfter = 0) {
     super(message);
@@ -35,27 +37,51 @@ export function setOptedIn(value: boolean): void {
   }
 }
 
-const FRIENDLY: Record<number, string> = {
-  413: "That is too large to send.",
-  502: "The server is starting up or unreachable. Try again shortly.",
-  503: "The server is starting up or unreachable. Try again shortly.",
-  504: "The server took too long to answer.",
-};
+// Every message says what happened and what to do next, in everyday words.
+type Words = [title: string, message: string];
+const WAKING: Words = ["The server is waking up", "It sleeps when nobody is using it and takes about a minute to start. Wait a minute, then try again. Your typed text is kept."];
+const NOT_ANSWERING: Words = ["The server is not answering", "It may be restarting, updating or switched off for a while. Try again in a few minutes. If it still fails tomorrow, tell the site owner."];
+const SLOW: Words = ["The server took too long", "Check your internet and try again. If you were posting, reload first to see whether it already went through."];
+const NO_DATABASE: Words = ["Saved data is unavailable", "The server is running but cannot reach its database. Wait a minute, then try again."];
+const NOT_SET_UP: Words = ["The site is not set up correctly", "Only the site owner can fix this. Please come back later."];
+
+function explain(status: number, code: string, fromServer?: string): Words {
+  if (fromServer === "The service is not configured.") return NOT_SET_UP;
+  // The API itself answered "unavailable": it is awake, but its database is not.
+  if (code === "unavailable" && fromServer !== "The server is not reachable right now.") return NO_DATABASE;
+  if (status === 504) return SLOW;
+  if ([502, 503, 520, 521, 522, 523, 524].includes(status)) return WAKING;
+  if (status >= 500) return ["Something broke on our side", `This is not your fault. Try again in a moment. If it keeps happening, tell the site owner (error ${status}).`];
+  if (status === 429) return ["Slow down a little", fromServer ?? "Too many requests. Wait a minute, then try again."];
+  if (status === 413) return ["That is too large", "Choose a smaller file or shorten your text, then try again."];
+  if (status === 404) return ["This isn’t here", fromServer ?? "It may have been deleted or removed."];
+  if (code === "forbidden") return ["The request was blocked", "Reload the page and try again. If it still fails, open the site from its usual address."];
+  return [status === 403 ? "Not allowed" : "That did not work", fromServer ?? "Reload the page and try again."];
+}
+
+function described(status: number, code: string, words: Words, retryAfter = 0): ApiError {
+  const error = new ApiError(status, code, words[1], retryAfter);
+  error.title = words[0];
+  return error;
+}
 
 function failure(status: number, body: { error?: { code?: string; message?: string } } | null, retryAfter: number): ApiError {
   const code = body?.error?.code ?? "unknown";
-  let message = body?.error?.message ?? FRIENDLY[status] ?? (status >= 500 ? "The server had a problem. Try again." : "Request failed.");
-
   // The pause notice listens for this.
   if (code === "paused" && typeof window !== "undefined") window.dispatchEvent(new Event("standing"));
-  return new ApiError(status, code, message, retryAfter);
+  return described(status, code, explain(status, code, body?.error?.message), retryAfter);
 }
 
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 const networkError = (timedOut: boolean) =>
-  offline() ? new ApiError(0, "offline", "You are offline. Check your connection and try again.")
-  : timedOut ? new ApiError(0, "timeout", "The server took too long to answer.")
-  : new ApiError(0, "unreachable", "The server is not reachable right now.");
+  offline() ? described(0, "offline", ["You are offline", "Check your Wi-Fi or mobile data, then try again. Your drafts are kept."])
+  : timedOut ? described(0, "timeout", SLOW)
+  : described(0, "unreachable", ["Can’t reach the server", "Check your internet, then try again. If other sites work, wait a minute: the server may be starting."]);
+
+/** Tells the banner at the top of the page about a problem, or that it is over (null). */
+function report(problem: ApiError | null) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("server-problem", { detail: problem }));
+}
 
 // How many requests have been waiting more than a few seconds.
 let waiting = 0;
@@ -64,27 +90,63 @@ function markSlow(change: number) {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("server-slow", { detail: waiting > 0 }));
 }
 
-async function call<T>(path: string, init: RequestInit): Promise<T> {
+/** A sleeping server takes about a minute to start, so loading requests keep trying this long. */
+const WAKE_MS = 100_000;
+const RETRY_EVERY_MS = 5000;
+
+/** What a server that is still starting looks like. A loading page arrives as a success with no JSON. */
+const stillStarting = (error: ApiError) =>
+  [502, 503, 504].includes(error.status) || error.code === "unreachable" || error.code === "bad_response";
+
+async function attempt<T>(path: string, init: RequestInit, timeout: number): Promise<T> {
   const headers = { ...(init.headers as Record<string, string>), ...(isOptedIn() ? { "x-nsfw-ok": "1" } : {}) };
   let response: Response;
-  let slow = false;
-  const timer = setTimeout(() => {
-    slow = true;
-    markSlow(1);
-  }, 5000);
   try {
-    // Long enough for a sleeping server to wake.
-    response = await fetch(`/api${path}`, { ...init, headers, signal: AbortSignal.timeout(90_000) });
+    response = await fetch(`/api${path}`, { ...init, headers, signal: AbortSignal.timeout(timeout) });
   } catch (error) {
     throw networkError((error as Error).name === "TimeoutError");
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw failure(response.status, body, Number(response.headers.get("retry-after")));
+  // A page instead of data is what the host shows while the server starts.
+  if (body === null) throw described(response.status, "bad_response", WAKING);
+  return body as T;
+}
+
+async function call<T>(path: string, init: RequestInit): Promise<T> {
+  // Only reading is repeated. Repeating a write could post something twice.
+  const reading = !init.method;
+  const end = Date.now() + WAKE_MS;
+  let slow = false;
+  const note = () => {
+    if (slow) return;
+    slow = true;
+    markSlow(1);
+  };
+  const timer = setTimeout(note, 5000);
+  try {
+    for (;;) {
+      try {
+        const result = await attempt<T>(path, init, reading ? Math.max(1000, end - Date.now()) : 90_000);
+        report(null);
+        return result;
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        if (!reading || !stillStarting(error) || Date.now() + RETRY_EVERY_MS >= end) {
+          // Retrying has not helped, so "waking up" is no longer the honest answer.
+          if (reading && error.title === WAKING[0]) [error.title, error.message] = NOT_ANSWERING;
+          // A 4xx answer means the server is fine; only the request was refused.
+          report(error.status >= 500 || error.status === 0 || error.code === "bad_response" ? error : null);
+          throw error;
+        }
+        note();
+        await new Promise((resolve) => setTimeout(resolve, RETRY_EVERY_MS));
+      }
+    }
   } finally {
     clearTimeout(timer);
     if (slow) markSlow(-1);
   }
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw failure(response.status, body, Number(response.headers.get("retry-after")));
-  if (body === null) throw new ApiError(response.status, "bad_response", "Invalid server response.");
-  return body as T;
 }
 
 /** Like apiSend for one file, reporting progress from 0 to 1. fetch cannot do that, XMLHttpRequest can. */
