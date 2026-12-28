@@ -18,10 +18,9 @@ export type UploadsSettings = z.infer<typeof uploadsSchema>;
 export function validateUploads(
   config: UploadsSettings,
   environment: Environment,
-  site: { moderation: boolean; nsfwFeed: boolean },
+  site: { moderation: boolean },
 ): void {
   if (environment !== "production" || !config.enabled) return;
   if (!config.allow_in_production) throw new Error("set uploads.allow_in_production = true to accept uploads in production");
   if (!site.moderation) throw new Error("production uploads need moderation.enabled = true");
-  // demo production uploads: NSFW feed is intentionally enabled, moderation sorts images.
 }

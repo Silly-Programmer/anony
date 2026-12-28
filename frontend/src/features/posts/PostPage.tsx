@@ -100,42 +100,18 @@ export function PostPage() {
     return () => clearInterval(timer);
   }, [pending, load]);
 
-  // Published posts: poll every 10s while visible so replies/counts from another device
-  // appear live without switching tabs. Backs off to 45s when nothing changes.
-  const replyCountRef = useRef(0);
-  useEffect(() => {
-    replyCountRef.current = detail?.post.reply_count ?? 0;
-  }, [detail?.post.reply_count]);
-
+  // New replies and post changes arrive over the shared SSE stream.
   useEffect(() => {
     if (!detail || pending) return;
-    const POST_POLL_BASE_MS = 10_000;
-    const POST_POLL_MAX_MS = 45_000;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let delay = POST_POLL_BASE_MS;
-
-    const schedule = () => {
-      if (stopped) return;
-      clearTimeout(timer);
-      timer = setTimeout(async () => {
-        if (document.visibilityState !== "visible" || navigator.onLine === false) {
-          return schedule();
-        }
-        const before = replyCountRef.current;
-        await load();
-        const changed = replyCountRef.current !== before;
-        delay = changed ? POST_POLL_BASE_MS : Math.min(delay * 2, POST_POLL_MAX_MS);
-        schedule();
-      }, delay);
+    const stream = new EventSource("/api/v1/reactions/stream");
+    stream.onmessage = (message) => {
+      let data: { type?: string; id?: string; postId?: string };
+      try { data = JSON.parse(message.data); } catch { return; }
+      if (data.type === "comment-new" && data.postId === id) void load();
+      else if ((data.type === "post-changed" || data.type === "post-removed") && data.id === id) void load();
     };
-
-    schedule();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [detail?.post.id, pending, load]);
+    return () => stream.close();
+  }, [detail?.post.id, pending, load, id]);
 
   return (
     <>

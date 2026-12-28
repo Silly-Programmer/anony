@@ -15,7 +15,6 @@ import { KeptTab } from "./KeptTab";
 import { NoticeTab } from "./NoticeTab";
 import { ReportsTab } from "./ReportsTab";
 import { Badge, big, card, Chips, field, type Act } from "./shared";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 
 interface Overview {
   open_reports: number;
@@ -74,7 +73,6 @@ export function ReviewDesk() {
   const [tick, setTick] = useState(0);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmState, setConfirmState] = useState<{ message: string; run: () => void } | null>(null);
   const working = useRef(false);
   const askConfirm = useConfirm();
   const wasIn = useRef(false);
@@ -263,17 +261,6 @@ export function ReviewDesk() {
           {section === "notice" && <NoticeTab {...shared} />}
         </div>
       </div>
-      {confirmState && (
-        <ConfirmDialog
-          message={confirmState.message}
-          onClose={() => setConfirmState(null)}
-          onConfirm={() => {
-            const run = confirmState.run;
-            setConfirmState(null);
-            void run();
-          }}
-        />
-      )}
     </div>
   );
 }

@@ -12,7 +12,7 @@ It means no name, email or phone. It does **not** mean untraceable.
 - Writing style and image content can identify someone.
 - A hashed IPv4 address can be brute-forced if the secret leaks, so we use a keyed HMAC with a rotating secret and short retention. It is still personal data.
 
-Clearing cookies gives a new identity, so strikes can be evaded. Mitigation: tighter limits for new visitors, IP-based rate limits, content hash blocking. No fingerprinting. An IP signal alone never bans anyone, because colleges and mobile networks share addresses.
+Clearing cookies gives a new identity, so per-visitor limits can be evaded. Mitigation: tighter limits for new visitors, per-address rate limits, content hash blocking. No fingerprinting. An IP signal alone never bans anyone, because colleges and mobile networks share addresses.
 
 ## 2. Identity tokens
 
@@ -55,7 +55,6 @@ Logs never contain tokens, signed URLs, post bodies or raw IPs from our code.
 - Admins: Argon2id password, TOTP code (each usable once), a short session stored hashed, `SameSite=Strict` cookie, login rate limit.
 - The TOTP secret is stored unencrypted in the database, so protect database access.
 - Admin changes are written to `audit_log` before they run. The entry therefore records an attempt, and the HTTP outcome is filled in on response.
-- Strikes are issued only by an admin decision. Clearing cookies still evades them.
 - Admin-removed content is kept 180 days, then erased. Confirm the period your law requires.
-- Accepting an appeal restores content removed through a report. It does not restore a refused image.
-- A manual pause (without a strike) can be given by an admin and lifted at any time.
+- There are no strikes, appeals or manual pauses; those were removed in migrations 0012 and 0013. An admin can remove or dismiss a report, or permanently erase content.
+- `DELETE /v1/admin/content/:type/:id` erases permanently and bypasses preservation holds. Use it deliberately.

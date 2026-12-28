@@ -44,9 +44,9 @@ No accounts. The first write creates a signed, HttpOnly cookie lasting 90 days f
 ## Moderation
 
 - Urgent reports (`child_safety`, `intimate_image`, `illegal`) hide the target once enough distinct visitors have reported it (`reports.hide_after`, default 3). Ordinary reports queue for review.
-- An admin can remove or dismiss, and can pause an author without a strike.
-- Strikes are only given by an admin: two warnings, then 24 hours, 7 days and 30 days of no posting. They expire after 90 days and can be appealed once.
+- An admin can remove or dismiss. There are no strikes, appeals or manual pauses; those tables were dropped in migrations 0012 and 0013.
 - Admin-removed content is kept 180 days, then erased. Posts deleted by their author are erased at once, unless an open report must be preserved.
+- `DELETE /v1/admin/content/:type/:id` erases permanently, bypassing preservation.
 
 ## Images
 
@@ -57,7 +57,7 @@ Uploads and the 18+ feed can be enabled in production. `config/production.toml` 
 ## Security and limits
 
 - Protections: origin and custom-header checks, proxy secret, rate limits, parameterised SQL, escaped text, Content Security Policy, Argon2id and one-time codes for admins, admin audit log.
-- Clearing cookies gives a new identity, so strikes can be evaded.
+- Clearing cookies gives a new identity, so moderation limits can be evaded. Per-address rate limits mitigate this.
 - Urgent reports need several distinct reporters to hide content, which limits abuse.
 - Rate limits live in memory, so run one API instance.
 - The authenticator secret is stored unencrypted. Protect database access.

@@ -12,7 +12,7 @@ import { commentRoutes, commentsSchema } from "./features/comments/index.ts";
 import { feedsSchema, validateFeeds } from "./features/feeds/config.ts";
 import { feedRoutes } from "./features/feeds/routes.ts";
 import { postRoutes, postsSchema } from "./features/posts/index.ts";
-import { reactionRoutes, reactionsSchema } from "./features/reactions/index.ts";
+import { reactionRoutes, reactionsSchema, liveLikes } from "./features/reactions/index.ts";
 import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
 import { createS3Storage, type ObjectStorage } from "./core/storage.ts";
 import { createEngine, createModeration, moderationRoutes, moderationSchema, type Classifier, type Engine } from "./features/moderation/index.ts";
@@ -49,8 +49,9 @@ export function loadSettings(environment: Environment, vars: NodeJS.ProcessEnv):
   // Hosting providers such as Render announce the port in PORT.
   const withPort = vars.PORT && !vars.APP__SERVER__PORT ? { ...vars, APP__SERVER__PORT: vars.PORT } : vars;
   const settings = settingsSchema.parse(loadRaw(vars.CONFIG_DIR ?? DEFAULT_CONFIG_DIR, environment, withPort));
-  validateFeeds(settings.feeds, environment);
-  validateUploads(settings.uploads, environment, { moderation: settings.moderation.enabled, nsfwFeed: settings.feeds.nsfw_feed_enabled });
+  const site = { moderation: settings.moderation.enabled };
+  validateFeeds(settings.feeds, environment, site);
+  validateUploads(settings.uploads, environment, site);
   return settings;
 }
 
@@ -94,6 +95,9 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
   });
   registerSecurity(app, secrets.security);
   registerAlerts(app, secrets.alertWebhookUrl, secrets.security.public_origin);
+  // One SSE stream carries like counts and feed/post events, so the browser need not poll.
+  const live = liveLikes(app);
+  const notify = live.notify;
   healthRoutes(app, pool);
   if (settings.anonymous_identity.enabled) {
     const identity = createIdentity({
@@ -117,9 +121,9 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
 
     const { posts, comments, reactions, reports, feeds, moderation: rules } = settings;
     const uploads = secrets.uploads && createUploads(pool, secrets.uploads.storage, settings.uploads);
-    const moderation = uploads && rules.enabled ? createModeration(pool, uploads, rules, feeds.nsfw_feed_enabled) : undefined;
+    const moderation = uploads && rules.enabled ? createModeration(pool, uploads, rules, feeds.nsfw_feed_enabled, notify) : undefined;
 
-    eraseRoutes(app, { pool, admin, files: uploads, preserveDays });
+    eraseRoutes(app, { pool, admin, files: uploads });
     // Social features need an identity, so they live inside this block. Each has its own switch.
     const shared = { pool, identity, max_tracked_clients: settings.security.max_tracked_clients };
     const nsfwEnabled = feeds.nsfw_feed_enabled;
@@ -140,11 +144,11 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
           app.addHook("onClose", () => engine!.stop());
         }
       }
-      postRoutes(app, { ...shared, settings: posts, nsfwEnabled, uploads, queue: moderation });
+      postRoutes(app, { ...shared, settings: posts, nsfwEnabled, uploads, queue: moderation, notify });
       feedRoutes(app, { pool, identity, posts, comments, uploads, nsfwEnabled, generalEnabled: feeds.general_feed_enabled });
-      if (comments.enabled) commentRoutes(app, { ...shared, settings: comments, nsfwEnabled });
+      if (comments.enabled) commentRoutes(app, { ...shared, settings: comments, nsfwEnabled, notify });
       if (reactions.enabled) reactionRoutes(app, { ...shared, settings: reactions, nsfwEnabled });
-      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, admin, preserveDays });
+      if (reports.enabled) reportRoutes(app, { ...shared, settings: reports, admin, preserveDays, notify });
     }
   }
   return Object.assign(app, { engine, cleanUp });

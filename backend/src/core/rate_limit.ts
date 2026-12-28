@@ -5,8 +5,8 @@ import { AppError } from "./errors.ts";
  * Memory is bounded: when full of live entries, unknown keys are refused rather than let through.
  */
 export interface RateLimiter {
-  /** Counts one attempt. Returns 0 if allowed, otherwise the seconds to wait. */
-  hit(key: string): number;
+  /** Counts an attempt of `cost` units (default 1). Returns 0 if allowed, otherwise the seconds to wait. */
+  hit(key: string, cost?: number): number;
 }
 
 export function createRateLimiter(options: {
@@ -19,7 +19,7 @@ export function createRateLimiter(options: {
   let nextPrune = 0;
 
   return {
-    hit(key) {
+    hit(key, cost = 1) {
       const time = Date.now();
       let entry = windows.get(key);
       if (!entry || entry.resets <= time) {
@@ -35,15 +35,15 @@ export function createRateLimiter(options: {
         windows.set(key, entry);
       }
       if (entry.count >= options.limit) return Math.ceil((entry.resets - time) / 1000);
-      entry.count += 1;
+      entry.count += cost;
       return 0;
     },
   };
 }
 
 /** Counts one attempt and throws 429 when the limit is used up. */
-export function enforce(limiter: RateLimiter, key: string, reply: { header(name: string, value: number): unknown }): void {
-  const wait = limiter.hit(key);
+export function enforce(limiter: RateLimiter, key: string, reply: { header(name: string, value: number): unknown }, cost = 1): void {
+  const wait = limiter.hit(key, cost);
   if (wait === 0) return;
   reply.header("retry-after", wait);
   throw new AppError(429, "rate_limited", "You are doing that too often. Please wait and try again.");

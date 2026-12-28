@@ -31,5 +31,12 @@ export function liveLikes(app: FastifyInstance) {
     open.forEach((_, stream) => stream.end());
   });
 
-  return (target: "posts" | "comments", id: string, count: number) => sendAll(`data: ${JSON.stringify({ target, id, count })}\n\n`);
+  const likes = (target: "posts" | "comments", id: string, count: number) =>
+    sendAll(`data: ${JSON.stringify({ target, id, count })}\n\n`);
+
+  // Feed and post-page events, so the browser does not have to poll.
+  const notify = (event: { type: "post-new" | "post-changed" | "post-removed" | "comment-new"; id: string; postId?: string; nsfw?: boolean }) =>
+    sendAll(`data: ${JSON.stringify(event)}\n\n`);
+
+  return Object.assign(likes, { notify });
 }

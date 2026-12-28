@@ -200,3 +200,23 @@ export function rateLimitMessage(error: unknown, seconds: number): string {
 
 export const errorText = (error: unknown) =>
   error instanceof ApiError ? error.message : "The server is not reachable right now.";
+
+/** Reads that change rarely (config, announcement) are cached for the life of the tab,
+ *  or until `ttlMs` passes. The promise is shared, so two components mounting at once
+ *  still make one request. Failed reads are not cached. */
+const readCache = new Map<string, { at: number; value: Promise<unknown> }>();
+export function cachedGet<T>(path: string, ttlMs = 60_000): Promise<T> {
+  const found = readCache.get(path);
+  if (found && Date.now() - found.at < ttlMs) return found.value as Promise<T>;
+  const value = apiGet<T>(path).catch((error) => {
+    readCache.delete(path);
+    throw error;
+  });
+  readCache.set(path, { at: Date.now(), value });
+  return value;
+}
+
+/** Forget a cached read, e.g. after an admin changes the announcement. */
+export function forgetCached(path: string): void {
+  readCache.delete(path);
+}

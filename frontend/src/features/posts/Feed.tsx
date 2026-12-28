@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiGet, ApiError } from "@/shared/api-client";
+import { apiGet, ApiError, cachedGet } from "@/shared/api-client";
 import { ErrorState, PostSkeletons } from "@/shared/ui/states";
 import { cache } from "./feedCache";
 import { PostComposer } from "./PostComposer";
@@ -201,7 +201,7 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
     window.addEventListener("post-deleted", onDeleted);
     return () => window.removeEventListener("post-deleted", onDeleted);
   }, []);
-  useEffect(() => void apiGet<FeedConfig>("/v1/feeds/config").then(setConfig, () => { }), []);
+  useEffect(() => void cachedGet<FeedConfig>("/v1/feeds/config").then(setConfig, () => { }), []);
 
   const waiting = posts.filter((p) => p.status === "pending").map((p) => p.id).join();
   useEffect(() => {
@@ -217,36 +217,41 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
     return () => clearInterval(timer);
   }, [waiting]);
 
+  // New posts and removals arrive over the shared SSE stream, so there is no timer.
+  // The focus/visibility refresh stays as a safety net after a reconnect.
   useEffect(() => {
     if (sort !== "latest") return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let delay = POLL_BASE_MS;
-    const schedule = () => {
-      if (stopped) return;
-      clearTimeout(timer);
-      timer = setTimeout(async () => {
-        if (document.visibilityState !== "visible" || navigator.onLine === false) return schedule();
-        const found = await pollForNewer();
-        delay = found ? POLL_BASE_MS : Math.min(delay * 2, POLL_MAX_MS);
-        schedule();
-      }, delay);
+    const seen = () => {
+      if (document.visibilityState === "visible" && navigator.onLine !== false) void pollForNewer();
     };
-    const wake = () => {
-      if (document.visibilityState !== "visible" || navigator.onLine === false) return;
-      delay = POLL_BASE_MS;
-      void pollForNewer().finally(schedule);
+    const onEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ type: string; id: string; nsfw?: boolean }>).detail;
+      if (detail.type === "post-removed") {
+        setPosts((old) => old.filter((p) => p.id !== detail.id));
+        setIncoming((old) => old.filter((p) => p.id !== detail.id));
+      } else if (detail.type === "post-new" || detail.type === "post-changed") {
+        seen();
+      }
     };
-    document.addEventListener("visibilitychange", wake);
-    window.addEventListener("online", wake);
-    window.addEventListener("focus", wake);
-    schedule();
+    const stream = new EventSource("/api/v1/reactions/stream");
+    stream.onmessage = (message) => {
+      let data: { target?: string; type?: string };
+      try { data = JSON.parse(message.data); } catch { return; }
+      // Like events are handled by LikeButton; feed events come through here.
+      if (data.type === "post-new" || data.type === "post-changed" || data.type === "post-removed") {
+        window.dispatchEvent(new CustomEvent("feed-event", { detail: data }));
+      }
+    };
+    window.addEventListener("feed-event", onEvent);
+    document.addEventListener("visibilitychange", seen);
+    window.addEventListener("online", seen);
+    window.addEventListener("focus", seen);
     return () => {
-      stopped = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("online", wake);
-      window.removeEventListener("focus", wake);
+      window.removeEventListener("feed-event", onEvent);
+      document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("online", seen);
+      window.removeEventListener("focus", seen);
+      stream.close();
     };
   }, [sort, pollForNewer]);
 

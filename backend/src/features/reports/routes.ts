@@ -23,7 +23,8 @@ const decision = z.strictObject({ ...target, action: z.enum(["remove", "dismiss"
 
 export function reportRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; settings: ReportsSettings; admin: AdminGuard; preserveDays: number; max_tracked_clients: number },
+  deps: { pool: Pool; identity: Identity; settings: ReportsSettings; admin: AdminGuard; preserveDays: number; max_tracked_clients: number;
+    notify?: (event: { type: "post-new" | "post-changed" | "post-removed" | "comment-new"; id: string; postId?: string; nsfw?: boolean }) => void },
 ): void {
   const { pool, identity, settings, admin, preserveDays } = deps;
   const limiter = createRateLimiter({ limit: settings.per_hour, window_seconds: 3600, max_keys: deps.max_tracked_clients });
@@ -47,7 +48,11 @@ export function reportRoutes(
       if (!added || !urgent || (await repository.wasDismissed(client, input))) return;
       const reporters = await repository.distinctReporters(client, input);
       if (reporters < settings.hide_after) return;
-      if (input.target_type === "post") return posts.hide(client, input.target_id);
+      if (input.target_type === "post") {
+        await posts.hide(client, input.target_id);
+        deps.notify?.({ type: "post-removed", id: input.target_id });
+        return;
+      }
       const postId = await comments.hide(client, input.target_id);
       if (postId) await posts.adjustReplies(client, postId, -1);
     });
@@ -72,7 +77,10 @@ export function reportRoutes(
     if (!content) throw notFound();
     const removing = input.action !== "dismiss";
     await transaction(pool, async (client) => {
-      if (removing && input.target_type === "post") await posts.remove(client, input.target_id, preserveDays);
+      if (removing && input.target_type === "post") {
+        await posts.remove(client, input.target_id, preserveDays);
+        deps.notify?.({ type: "post-removed", id: input.target_id });
+      }
       if (removing && input.target_type === "comment") {
         const removed = await comments.remove(client, input.target_id, preserveDays);
         if (removed?.counted) await posts.adjustReplies(client, removed.post_id, -1);

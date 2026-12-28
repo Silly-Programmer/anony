@@ -3,11 +3,8 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { transaction } from "../../core/database.ts";
-import { idParam, notFound } from "../../core/input.ts";
+import { notFound, parse } from "../../core/input.ts";
 import type { AdminGuard } from "../admin_auth/index.ts";
-import * as comments from "../comments/index.ts";
-import * as posts from "../posts/index.ts";
-import * as media from "../uploads/index.ts";
 import { storedFor } from "../uploads/index.ts";
 
 export function eraseRoutes(
@@ -16,7 +13,6 @@ export function eraseRoutes(
     pool: Pool;
     admin: AdminGuard;
     files?: { removeFiles(ids: string[]): Promise<void> };
-    preserveDays: number; // kept for compatibility; unused for hard nuke
   },
 ): void {
   const { pool, admin, files } = deps;
@@ -28,14 +24,9 @@ export function eraseRoutes(
 
   app.delete("/api/v1/admin/content/:type/:id", async (request, reply) => {
     await admin(request);
-    const { type, id } = (() => {
-      const parsed = params.safeParse(request.params);
-      if (!parsed.success) throw notFound();
-      return parsed.data;
-    })();
+    const { type, id } = parse(params, request.params);
 
     const result = await transaction(pool, async (client) => {
-      // 1. Gather media ids to delete files for.
       const mediaIds: string[] = [];
       let postId: string | null = null;
       let commentIdsToErase: string[] = [];
@@ -79,7 +70,7 @@ export function eraseRoutes(
         // unless you want nuke to also wipe post media; leaving post media intact for reply-only deletes.
       }
 
-      // 2. Delete storage files first (quarantine/processed/thumbs).
+      // Storage files first, then rows. Anything that fails is picked up by cleanUp().
       if (files && mediaIds.length) {
         await files.removeFiles(mediaIds).catch(() => {});
       }

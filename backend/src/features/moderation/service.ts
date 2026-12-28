@@ -15,7 +15,7 @@ export type WorkerResult =
 
 export type Moderation = ReturnType<typeof createModeration>;
 
-export function createModeration(pool: Pool, uploads: Uploads, settings: ModerationSettings, nsfwEnabled: boolean) {
+export function createModeration(pool: Pool, uploads: Uploads, settings: ModerationSettings, nsfwEnabled: boolean, notify?: (event: { type: "post-new" | "post-changed" | "post-removed" | "comment-new"; id: string; postId?: string; nsfw?: boolean }) => void) {
   // Remembering when work is due avoids waking a sleeping database on every poll.
   let dueAt = 0;
   let wakes = 0;
@@ -77,6 +77,7 @@ export function createModeration(pool: Pool, uploads: Uploads, settings: Moderat
           // The rating only ever moves towards 18+, so a later safe image cannot move it back.
           if (image?.post_id && outcome.rating === "nsfw") await posts.moveToSensitive(client, image.post_id);
           await repository.finish(client, mediaId, null);
+          if (image?.post_id) notify?.({ type: "post-changed", id: image.post_id });
         } else if (result.reason === "invalid_image") {
           await apply(client, mediaId, "rejected");
           await repository.finish(client, mediaId, result.reason);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiGet, apiSend } from "@/shared/api-client";
+import { apiGet, apiSend, forgetCached } from "@/shared/api-client";
 import { Icon } from "@/shared/ui/Icon";
 import { Badge, big, Buttons, card, field, type TabProps } from "./shared";
 
@@ -16,6 +16,7 @@ export function NoticeTab({ act, busy, fail }: TabProps) {
   const save = (value: string, done: string, confirm: string) =>
     act(done, async () => {
       await apiSend("PUT", "/v1/admin/announcement", { message: value });
+      forgetCached("/v1/announcement");
       setMessage(value);
       setLive(value);
     }, confirm);

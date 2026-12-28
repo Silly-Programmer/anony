@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiGet, errorText } from "@/shared/api-client";
+import { cachedGet, errorText } from "@/shared/api-client";
 import { notify } from "@/shared/ui/toast";
 import { PostComposer } from "./PostComposer";
 import type { FeedConfig } from "./types";
@@ -13,7 +13,7 @@ export function WriteDialog() {
 
   useEffect(() => {
     const open = () =>
-      void apiGet<FeedConfig>("/v1/feeds/config").then(
+      void cachedGet<FeedConfig>("/v1/feeds/config").then(
         (value) => {
           setConfig(value);
           requestAnimationFrame(() => ref.current?.showModal());

@@ -20,6 +20,7 @@ export function reactionRoutes(
   const addresses = createRateLimiter({ limit: 120, window_seconds: 60, max_keys: deps.max_tracked_clients });
 
   const publish = liveLikes(app);
+  // publish() is callable and also has .notify; routes keep calling it for likes.
 
   // Throws (and so rolls the like back) unless the target and its post are visible.
   async function apply(client: PoolClient, ratings: posts.Rating[], target: repository.Target, id: string, change: number): Promise<void> {

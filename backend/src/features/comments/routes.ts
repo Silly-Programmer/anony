@@ -13,7 +13,8 @@ import { commentView } from "./service.ts";
 
 export function commentRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; identity: Identity; settings: CommentsSettings; max_tracked_clients: number; nsfwEnabled: boolean },
+  deps: { pool: Pool; identity: Identity; settings: CommentsSettings; max_tracked_clients: number; nsfwEnabled: boolean;
+    notify?: (event: { type: "post-new" | "post-changed" | "post-removed" | "comment-new"; id: string; postId?: string; nsfw?: boolean }) => void },
 ): void {
   const { pool, identity, settings } = deps;
   const limiter = createRateLimiter({ limit: settings.per_10_minutes, window_seconds: 600, max_keys: deps.max_tracked_clients });
@@ -52,6 +53,7 @@ export function commentRoutes(
       const inserted = await repository.insert(client, { postId, parentId: parent_id ?? null, depth, authorId: visitor.id, name, body });
       return { inserted, postAuthor: post.author_id };
     });
+    deps.notify?.({ type: "comment-new", id: row.inserted.id, postId });
     reply.code(201);
     return commentView(row.inserted, visitor, new Set(), row.postAuthor);
   });

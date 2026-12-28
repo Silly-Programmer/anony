@@ -6,9 +6,14 @@ export const feedsSchema = z.strictObject({
   nsfw_feed_enabled: z.boolean(),
 });
 
-/** NSFW feed is enabled in production for the college project demo.
- * The moderation engine separates general and 18+ content automatically. */
-export function validateFeeds(config: z.infer<typeof feedsSchema>, _environment: Environment): void {
-  // Kept for future launch gates if needed.
-  void config;
+/** The 18+ feed needs automatic moderation in production, so an unmoderated explicit image cannot land in it. */
+export function validateFeeds(
+  config: z.infer<typeof feedsSchema>,
+  environment: Environment,
+  site: { moderation: boolean },
+): void {
+  if (environment !== "production") return;
+  if (config.nsfw_feed_enabled && !site.moderation) {
+    throw new Error("production nsfw_feed_enabled needs moderation.enabled = true");
+  }
 }

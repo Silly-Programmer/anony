@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { apiGet } from "@/shared/api-client";
+import { cachedGet } from "@/shared/api-client";
 
 const items = [
   { href: "/", label: "Home", icon: "M4 11l8-7 8 7v9h-5v-6H9v6H4z" },
@@ -16,7 +16,7 @@ const items = [
 export function Sidebar() {
   const path = usePathname().replace(/(.)\/$/, "$1");
   const [nsfw, setNsfw] = useState(false);
-  useEffect(() => void apiGet<{ nsfw_enabled: boolean }>("/v1/feeds/config").then((c) => setNsfw(c.nsfw_enabled), () => { }), []);
+  useEffect(() => void cachedGet<{ nsfw_enabled: boolean }>("/v1/feeds/config").then((c) => setNsfw(c.nsfw_enabled), () => { }), []);
   return (
     <nav
       aria-label="Main"
