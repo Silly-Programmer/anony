@@ -24,6 +24,7 @@ export function PostPage() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [problem, setProblem] = useState<unknown>(null);
   const [removed, setRemoved] = useState(false);
+  const loadRef = useRef(load);
 
   const load = useCallback(async () => {
     try {
@@ -42,6 +43,7 @@ export function PostPage() {
     }
   }, [id, detail]);
 
+  loadRef.current = load;
   useEffect(() => {
     if (!id) return;
     void load();
@@ -100,18 +102,20 @@ export function PostPage() {
     return () => clearInterval(timer);
   }, [pending, load]);
 
-  // New replies and post changes arrive over the shared SSE stream.
+  // New replies and post changes arrive over the shared SSE stream. The effect
+  // depends only on the post id (and whether we are waiting on images), so a
+  // successful refetch does not tear the connection down and drop events.
   useEffect(() => {
     if (!detail || pending) return;
     const stream = new EventSource("/api/v1/reactions/stream");
     stream.onmessage = (message) => {
       let data: { type?: string; id?: string; postId?: string };
       try { data = JSON.parse(message.data); } catch { return; }
-      if (data.type === "comment-new" && data.postId === id) void load();
-      else if ((data.type === "post-changed" || data.type === "post-removed") && data.id === id) void load();
+      if (data.type === "comment-new" && data.postId === id) void loadRef.current();
+      else if ((data.type === "post-changed" || data.type === "post-removed") && data.id === id) void loadRef.current();
     };
     return () => stream.close();
-  }, [detail?.post.id, pending, load, id]);
+  }, [detail?.post.id, pending, id]);
 
   return (
     <>
