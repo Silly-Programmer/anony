@@ -30,16 +30,22 @@ export function PostPage() {
       setDetail(await apiGet<Detail>(`/v1/posts/${encodeURIComponent(id)}`));
       setProblem(null);
     } catch (error) {
-      // A post deleted or removed elsewhere keeps its text on screen while it is open.
-      if (error instanceof ApiError && error.status === 404 && detail) {
-        setRemoved(true);
-        return;
+      if (error instanceof ApiError && error.status === 404) {
+        // Drop the post from every cached feed immediately so Back to Home is clean.
+        window.dispatchEvent(new CustomEvent("post-deleted", { detail: { postId: id } }));
+        if (detail) {
+          setRemoved(true);
+          return;
+        }
       }
       setProblem(error);
     }
   }, [id, detail]);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    if (!id) return;
+    void load();
+  }, [load, id]);
 
   // Bump the count on screen the moment a reply is posted, before the refetch settles.
   useEffect(() => {

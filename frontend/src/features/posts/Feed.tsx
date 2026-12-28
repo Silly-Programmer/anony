@@ -188,6 +188,18 @@ export function Feed({ sort, rating = "general" }: { sort: "latest" | "popular";
     window.addEventListener("comment-added", onComment);
     return () => window.removeEventListener("comment-added", onComment);
   }, []);
+
+  // A post deleted or nuked anywhere (or opened as a dead link) is dropped from the live list.
+  useEffect(() => {
+    const onDeleted = (event: Event) => {
+      const postId = (event as CustomEvent<{ postId: string }>).detail.postId;
+      if (!postId) return;
+      setPosts((old) => old.filter((p) => p.id !== postId));
+      setIncoming((old) => old.filter((p) => p.id !== postId));
+    };
+    window.addEventListener("post-deleted", onDeleted);
+    return () => window.removeEventListener("post-deleted", onDeleted);
+  }, []);
   useEffect(() => void apiGet<FeedConfig>("/v1/feeds/config").then(setConfig, () => { }), []);
 
   const waiting = posts.filter((p) => p.status === "pending").map((p) => p.id).join();
