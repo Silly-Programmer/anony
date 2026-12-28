@@ -93,3 +93,7 @@ export async function activePauses(pool: Pool): Promise<number> {
   );
   return result.rows[0].n;
 }
+
+export async function eraseStrikes(client: PoolClient, targetIds: string[]): Promise<void> {
+  await client.query("DELETE FROM violations WHERE target_id = ANY($1::uuid[])", [targetIds]);
+}

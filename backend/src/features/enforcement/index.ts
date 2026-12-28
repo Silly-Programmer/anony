@@ -125,3 +125,4 @@ export function enforcementRoutes(
     return { done: true };
   });
 }
+export { eraseStrikes } from "./repository.ts";

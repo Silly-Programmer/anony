@@ -139,3 +139,19 @@ export async function preserved(pool: Pool, limit: number): Promise<Array<{ id: 
   );
   return result.rows;
 }
+
+/** A reply and everything under it. */
+export async function subtree(client: PoolClient, id: string): Promise<Array<{ id: string; post_id: string; visible: boolean }>> {
+  const result = await client.query(
+    `WITH RECURSIVE tree AS (
+       SELECT * FROM comments WHERE id = $1
+       UNION ALL SELECT c.* FROM comments c JOIN tree t ON c.parent_id = t.id)
+     SELECT id, post_id, status = 'published' AND deleted_at IS NULL AS visible FROM tree`,
+    [id],
+  );
+  return result.rows;
+}
+
+export async function erase(client: PoolClient, id: string): Promise<void> {
+  await client.query("DELETE FROM comments WHERE id = $1", [id]);
+}

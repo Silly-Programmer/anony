@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { apiGet, apiSend } from "@/shared/api-client";
 import { big, Buttons, Quote, type Content, type TabProps } from "./shared";
 
-export function ContentTab({ act, busy, tick, fail, initial }: TabProps & { initial: string }) {
+export function ContentTab({ act, busy, tick, fail, initial, onErase }: TabProps & { initial: string; onErase: (id: string) => void }) {
   const [text, setText] = useState(initial);
   const [query, setQuery] = useState(initial);
   const [items, setItems] = useState<Content[] | null>(null);
@@ -47,6 +47,7 @@ export function ContentTab({ act, busy, tick, fail, initial }: TabProps & { init
               </>
             )}
             <button className={`button-quiet ${big}`} disabled={busy} onClick={() => act("Author paused", () => apiSend("POST", "/v1/admin/pauses", { ...target(item), hours }), "Pause this author, without a strike?")}>Pause author</button>
+            <button className={`button-quiet text-danger ${big}`} disabled={busy} onClick={() => onErase(item.id)}>Delete forever…</button>
           </Buttons>
         </article>
       ))}

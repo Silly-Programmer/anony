@@ -17,6 +17,7 @@ import { reactionRoutes, reactionsSchema } from "./features/reactions/index.ts";
 import { reportRoutes, reportsSchema } from "./features/reports/index.ts";
 import { createS3Storage, type ObjectStorage } from "./core/storage.ts";
 import { createEngine, createModeration, moderationRoutes, moderationSchema, type Classifier, type Engine } from "./features/moderation/index.ts";
+import { eraseRoutes } from "./features/erasure/admin.ts";
 import { adminDeskRoutes } from "./features/admin_desk/index.ts";
 import { announcementRoutes } from "./features/announcements/index.ts";
 import { registerAlerts } from "./features/alerts/index.ts";
@@ -127,6 +128,8 @@ export function buildApp(settings: Settings, pool: Pool, secrets: AppSecrets, cl
     const { posts, comments, reactions, reports, feeds, moderation: rules } = settings;
     const uploads = secrets.uploads && createUploads(pool, secrets.uploads.storage, settings.uploads);
     const moderation = uploads && rules.enabled ? createModeration(pool, uploads, rules, feeds.nsfw_feed_enabled) : undefined;
+
+    eraseRoutes(app, { pool, admin, files: uploads, preserveDays });
 
     // Social features need an identity, so they live inside this block. Each has its own switch.
     const shared = { pool, identity, max_tracked_clients: settings.security.max_tracked_clients };

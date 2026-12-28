@@ -5,6 +5,7 @@ import { apiGet, apiSend, ApiError, errorText } from "@/shared/api-client";
 import { notify } from "@/shared/ui/toast";
 import { AppealsTab } from "./AppealsTab";
 import { ContentTab } from "./ContentTab";
+import { DeleteTab } from "./DeleteTab";
 import { HistoryTab } from "./HistoryTab";
 import { ImagesTab } from "./ImagesTab";
 import { KeptTab } from "./KeptTab";
@@ -20,7 +21,7 @@ interface Overview {
   active_pauses: number;
 }
 
-const TABS = ["Reports", "Images", "Appeals", "Content", "Kept", "History", "Notice"] as const;
+const TABS = ["Reports", "Images", "Appeals", "Content", "Delete", "Kept", "History", "Notice"] as const;
 type Tab = (typeof TABS)[number];
 
 /** For admins. Sign-in lasts as long as the server-side session. */
@@ -177,7 +178,8 @@ export function ReviewDesk() {
           )}
           {tab === "Images" && <ImagesTab {...shared} />}
           {tab === "Appeals" && <AppealsTab {...shared} />}
-          {tab === "Content" && <ContentTab {...shared} initial={search} />}
+          {tab === "Content" && <ContentTab {...shared} initial={search} onErase={(id) => { setSearch(id); setTab("Delete"); }} />}
+          {tab === "Delete" && <DeleteTab {...shared} initial={search} />}
           {tab === "Kept" && <KeptTab {...shared} />}
           {tab === "History" && <HistoryTab {...shared} />}
           {tab === "Notice" && <NoticeTab {...shared} />}

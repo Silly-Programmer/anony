@@ -8,3 +8,4 @@ export { hide, unhide } from "./repository.ts";
 export { likeCount } from "./repository.ts";
 export { keep, recentIds } from "./repository.ts";
 export { preserved } from "./repository.ts";
+export { subtree, erase } from "./repository.ts";

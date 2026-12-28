@@ -106,3 +106,7 @@ export async function heldCount(pool: Pool): Promise<number> {
 export async function storedFor(pool: Pool, postId: string): Promise<MediaRow[]> {
   return (await pool.query<MediaRow>("SELECT * FROM media WHERE post_id = $1 AND files_deleted_at IS NULL ORDER BY created_at, id", [postId])).rows;
 }
+
+export async function allFor(db: Pool | PoolClient, postId: string): Promise<Array<{ id: string; status: string }>> {
+  return (await db.query("SELECT id, status FROM media WHERE post_id = $1", [postId])).rows;
+}

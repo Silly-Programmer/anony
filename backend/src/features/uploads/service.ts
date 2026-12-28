@@ -74,6 +74,7 @@ export function createUploads(pool: Pool, storage: ObjectStorage, settings: Uplo
       return images;
     },
 
+    removeFiles,
     removeOriginal: (id: string) => storage.delete(keys.quarantine(id)),
     /** Erases every stored copy of images that were rejected, or whose post is gone. Safe to run twice. */
     async cleanUp(): Promise<void> {
