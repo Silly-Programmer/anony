@@ -96,8 +96,6 @@ export function eraseRoutes(
         // Reports targeting this post or any of its comments
         const allTargets = [postId, ...commentIdsToErase];
         await client.query("DELETE FROM reports WHERE target_id = ANY($1::uuid[])", [allTargets]);
-        // Violations (strikes) targeting this post or comments
-        await client.query("DELETE FROM violations WHERE target_id = ANY($1::uuid[])", [allTargets]);
         // Manual pauses targeting this post/comment
         await client.query("DELETE FROM pauses WHERE target_id = ANY($1::uuid[])", [allTargets]);
         // Media rows + moderation records
@@ -110,9 +108,7 @@ export function eraseRoutes(
         // if any remain due to an error, cascade on post_id handles them).
         await client.query("DELETE FROM posts WHERE id = $1", [postId]);
       } else if (type === "comment" && commentIdsToErase.length) {
-        // For comment-only delete: remove reports/violations/pauses targeting the comment subtree
         await client.query("DELETE FROM reports WHERE target_id = ANY($1::uuid[])", [commentIdsToErase]);
-        await client.query("DELETE FROM violations WHERE target_id = ANY($1::uuid[])", [commentIdsToErase]);
         await client.query("DELETE FROM pauses WHERE target_id = ANY($1::uuid[])", [commentIdsToErase]);
       }
 
