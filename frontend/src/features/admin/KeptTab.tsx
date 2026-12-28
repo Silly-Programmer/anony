@@ -14,19 +14,17 @@ interface Item {
   content?: Content | null;
 }
 
-const VIEWS = [["paused", "Paused authors"], ["preserved", "Held for legal reasons"], ["dismissed", "Kept after report"]] as const;
+const VIEWS = [["preserved", "Held for legal reasons"], ["dismissed", "Kept after report"]] as const;
 type View = (typeof VIEWS)[number][0];
-const EMPTY: Record<View, string> = { paused: "Nobody is paused without a strike.", preserved: "Nothing is being held.", dismissed: "No dismissed reports." };
+const EMPTY: Record<View, string> = { preserved: "Nothing is being held.", dismissed: "No dismissed reports." };
 
 export function KeptTab({ act, busy, tick, fail }: TabProps) {
-  const [view, setView] = useState<View>("paused");
+  const [view, setView] = useState<View>("preserved");
   const [limit, setLimit] = useState(50);
   const [data, setData] = useState<{ view: View; items: Item[]; more: boolean } | null>(null);
 
   useEffect(() => {
-    const load = view === "paused"
-      ? apiGet<{ pauses: Item[] }>("/v1/admin/pauses").then((d) => ({ items: d.pauses, more: false }))
-      : apiGet<{ items: Item[]; more: boolean }>(`/v1/admin/kept?view=${view}&limit=${limit}`);
+    const load = apiGet<{ items: Item[]; more: boolean }>(`/v1/admin/kept?view=${view}&limit=${limit}`);
     void load.then((d) => setData({ view, ...d }), fail);
   }, [view, limit, tick, fail]);
 
@@ -53,11 +51,6 @@ export function KeptTab({ act, busy, tick, fail }: TabProps) {
                 {item.target_type === "comment" ? "reply" : "post"}#{item.target_id.slice(-6)}
               </p>
             ) : null}
-              {view === "paused" && (
-                <Buttons>
-                  <button className={`button-quiet ${big}`} disabled={busy} onClick={() => act("Unpaused", () => apiSend("POST", `/v1/admin/pauses/${item.id}/lift`), "Let this author post again?")}>Unpause</button>
-                </Buttons>
-              )}
             </article>
           ))}
           {data.more && limit < 1000 && <button className={`button-quiet ${big}`} onClick={() => setLimit(limit + 50)}>Load more</button>}

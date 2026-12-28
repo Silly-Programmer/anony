@@ -76,7 +76,6 @@ export function ReportsTab({ act, busy, tick, fail, focus, onErase }: TabProps &
             <div className="border-t border-line pt-3">
               <Buttons>
                 <button className={`button-quiet ${big}`} disabled={busy} onClick={() => act("Kept", () => decide(report, "dismiss"))}>Keep</button>
-                <button className={`button-quiet ${big}`} disabled={busy} onClick={() => act("Author paused for 24 hours", () => apiSend("POST", "/v1/admin/pauses", { ...target(report), hours: 24 }), "Pause this author for 24 hours, without a strike?")}>Pause 24 h</button>
                 <button className={quietDanger} disabled={busy} onClick={() => act("Removed", () => decide(report, "remove"), "Remove this?")}>Remove</button>
                 <button className={`${danger} col-span-2`} disabled={busy} onClick={() => onErase(report.target_id)}>Delete forever…</button>
               </Buttons>
